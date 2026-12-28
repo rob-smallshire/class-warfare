@@ -624,7 +624,7 @@ class Screen:
             body = game.bodies[index]
             sprites.text(32, 27, WALL_COLOUR, "MINISTRY")
             sprites.text(32, 28, colours(index)[1], centred(body.name[:8]))
-            sprites.text(32, 29, TEXT_COLOUR, "MOVE ON!" if phase == MINISTRY_WARNING else "BOMBING!")
+            sprites.text(32, 29, TEXT_COLOUR, centred("ENGAGE!") if phase == MINISTRY_WARNING else "BOMBING!")
         else:
             lines = name_lines(game.arena.name, 8)[:2]
             for row in range(2):
