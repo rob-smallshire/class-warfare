@@ -29,6 +29,7 @@
 
 #define BS_ENOPRIVATE -10   /* no private RAM: this isn't a B+ */
 #define BS_ERANGE -11       /* a tank, bullet, design, angle, colour or place out of range */
+#define BS_ENOBANK -12      /* no sideways RAM bank free for the music */
 
 #define BS_SPRITES 6         /* the tanks */
 #define BS_DESIGNS 2
@@ -158,6 +159,19 @@ int bs_sound(int sound);
  * column 39 left out. At most BS_TEXT_MAX characters. 0, or a negative code. */
 #define BS_TEXT_MAX 8
 int bs_text(int column, int row, int colour, const char *words, int length);
+
+/* Music for the Music 5000, a sideways RAM feature: a bank's image (tools/make-music.py: the player and a piece,
+ * from &8000) written to the highest sideways RAM bank that holds no ROM, and ticked at each vertical sync, before
+ * the tanks are drawn, while bs_start has the host drawing them. bs_music_bank says which bank, or BS_ENOBANK if
+ * there is none. bs_music_load writes DATA, LENGTH bytes, to the bank at &8000 + OFFSET, a part of the image at a
+ * time if need be, the first (OFFSET 0) stopping any music playing first; bs_music_play
+ * starts its piece from the beginning (after bs_start), and bs_music_stop silences it and stops its ticks (bs_stop
+ * does too). A Music 5000 can't be asked if it is there: without one, the music plays to nothing. 0, or a negative
+ * code. */
+int bs_music_bank(void);
+int bs_music_load(const unsigned char *data, unsigned length, unsigned offset);
+int bs_music_play(void);
+int bs_music_stop(void);
 
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);

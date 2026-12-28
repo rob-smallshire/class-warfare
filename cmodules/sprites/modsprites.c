@@ -22,6 +22,11 @@
 //                                               pieces split anywhere, more True for each after the first
 //   sprites.text(column, row, colour, words)    words, up to 8 characters, in the panel at the right, columns 32 to 39,
 //                                               drawn by the host as it draws the scores
+//   sprites.music(data, offset=0)               music for the Music 5000, a bank's image (tools/make-music.py), into
+//                                               a free sideways RAM bank, in pieces if need be, data at offset in it,
+//                                               the first (offset 0) stopping any playing: False if there is no bank
+//                                               free, and nothing done
+//   sprites.music_play(on)                      its piece played from the beginning, while started, or stopped
 //   sprites.status() -> (fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)
 //   sprites.forget()                            after clearing the screen: nothing is drawn now
 //   sprites.HIDDEN, sprites.JUMP, sprites.VANISH   flags for a move: take it off, put it there at once, take it
@@ -44,6 +49,9 @@
 static void check(int status) {
     if (status == BS_ERANGE) {
         mp_raise_ValueError(MP_ERROR_TEXT("out of range"));
+    }
+    if (status == BS_ENOBANK) {
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("no sideways RAM bank free"));
     }
     if (status == BS_ENOPRIVATE) {
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("no private RAM: not a B+"));
@@ -228,6 +236,23 @@ static mp_obj_t sprites_picture(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_picture_obj, 1, 2, sprites_picture);
 
+static mp_obj_t sprites_music(size_t n_args, const mp_obj_t *args) {
+    mp_buffer_info_t info;
+    mp_get_buffer_raise(args[0], &info, MP_BUFFER_READ);
+    if (bs_music_bank() == BS_ENOBANK) {
+        return mp_const_false;
+    }
+    check(bs_music_load(info.buf, info.len, n_args > 1 ? mp_obj_get_int(args[1]) : 0));
+    return mp_const_true;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_music_obj, 1, 2, sprites_music);
+
+static mp_obj_t sprites_music_play(mp_obj_t on_in) {
+    check(mp_obj_is_true(on_in) ? bs_music_play() : bs_music_stop());
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(sprites_music_play_obj, sprites_music_play);
+
 static mp_obj_t sprites_status(void) {
     struct bs_status status;
     mp_obj_t items[9];
@@ -262,6 +287,8 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_picture), MP_ROM_PTR(&sprites_picture_obj) },
     { MP_ROM_QSTR(MP_QSTR_sound), MP_ROM_PTR(&sprites_sound_obj) },
     { MP_ROM_QSTR(MP_QSTR_text), MP_ROM_PTR(&sprites_text_obj) },
+    { MP_ROM_QSTR(MP_QSTR_music), MP_ROM_PTR(&sprites_music_obj) },
+    { MP_ROM_QSTR(MP_QSTR_music_play), MP_ROM_PTR(&sprites_music_play_obj) },
     { MP_ROM_QSTR(MP_QSTR_HIDDEN), MP_ROM_INT(FLAG_HIDDEN) },
     { MP_ROM_QSTR(MP_QSTR_JUMP), MP_ROM_INT(FLAG_JUMP) },
     { MP_ROM_QSTR(MP_QSTR_VANISH), MP_ROM_INT(FLAG_VANISH) },

@@ -1,10 +1,10 @@
-# Crawler: follows the walls round the arena, turning left at each, its turret sweeping, and fires at whatever its
-# radar crosses.
+# Crawler: follows the walls round the arena, turning left at each, its
+# turret sweeping, and fires at whatever its radar crosses.
 
 class Crawler(Robot):
     def think(self):
         if self.ahead < 20 or self.bumped:
-            self.turning = 8          # a quarter turn takes 8 of its ticks to think
+            self.turning = 8    # a quarter turn: 8 of its ticks to think
             self.speed = 0
         else:
             self.turning = 0

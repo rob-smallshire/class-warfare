@@ -6,7 +6,7 @@
 The disc is Beebium's Panos disc (from its preset model-b-plus-32016-copro) with a directory ClassWar holding
 micropy, a MicroPython linked with the game's modules, cwengine and sprites; the game as classwar-py and, compiled to
 bytecode by mpy-cross from PyPI (through uvx), as classwar-mpy, which starts more than a minute sooner; the robots in
-robots; the arenas, with their pictures, in arenas; and classwar-cmd, which shows the cover (splash-scr, from art/splash.png by tools/make-splash.py, with
+robots; the arenas, with their pictures and any music, in arenas; and classwar-cmd, which shows the cover (splash-scr, from art/splash.png by tools/make-splash.py, with
 setup-vdu) while the game starts. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
 ~/Code/panos-micropython by default):
 
@@ -22,10 +22,12 @@ import importlib.util
 import os
 import shutil
 import subprocess
+import sys
 import tempfile
 import zipfile
 from pathlib import Path
 
+ROBOT_WIDEST = 78                   # the Panos editor's lines: robots are edited there
 GAME_DIRPATH = Path(__file__).resolve().parent.parent
 MPY_CROSS = "mpy-cross==1.29.0.post2"     # the MicroPython of the port, 1.29
 MICROPYTHON_DIRPATH = Path(os.environ.get("PANOS_MICROPYTHON_DIRPATH", Path.home() / "Code" / "panos-micropython"))
@@ -97,8 +99,14 @@ def main():
         put(game, "splash-scr", make_splash.screen_bytes(make_splash.cover(
             Image.open(GAME_DIRPATH / "art" / "splash.png"))))
         for robot_filepath in sorted((GAME_DIRPATH / "robots").glob("*.py")):
-            put(game, f"robots.{robot_filepath.stem}-py", robot_filepath.read_bytes())
-        for arena_filepath in sorted((GAME_DIRPATH / "arenas").glob("*.ar[nt]")):
+            text = robot_filepath.read_bytes()
+            for number, line in enumerate(text.decode().splitlines(), 1):
+                if len(line) > ROBOT_WIDEST:
+                    sys.exit(f"make-disc: {robot_filepath}:{number} is {len(line)} characters, wider than the "
+                             f"Panos editor's {ROBOT_WIDEST}")
+            put(game, f"robots.{robot_filepath.stem}-py", text)
+        arena_filepaths = (GAME_DIRPATH / "arenas").iterdir()
+        for arena_filepath in sorted(p for p in arena_filepaths if p.suffix in (".arn", ".art", ".mus")):
             put(game, f"arenas.{arena_filepath.stem}-{arena_filepath.suffix[1:]}", arena_filepath.read_bytes())
     print(f"make-disc: {out_dirpath / 'classwar.dat'}, with micropy of {len(program)} bytes")
 

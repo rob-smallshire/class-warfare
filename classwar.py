@@ -204,11 +204,19 @@ class Arena:
             grid = grid.replace(digit, ".")
         self.walls = grid.replace(".", "\0").replace(" ", "\0").encode()    # not 0 for a wall
         self.picture_filename = filename[:-3] + "art"
+        self.music_filename = filename[:-3] + "mus"
 
     def picture(self):
         """Its picture's file, as tools/make-arena.py makes it, open; or None"""
         try:
             return open(self.picture_filename, "rb")
+        except OSError:
+            return None
+
+    def music(self):
+        """Its music's file, as tools/make-music.py makes it, open; or None"""
+        try:
+            return open(self.music_filename, "rb")
         except OSError:
             return None
 
@@ -340,6 +348,8 @@ class Screen:
         self.status = None
         self.game = None
         self.sound = True
+        self.music_loaded = None        # the arena's file whose music is in the host's sideways RAM
+        self.music = False              # whether the round has music
 
     def open(self):
         # VDU 6 first: the splash screen (classwar-cmd) leaves the VDU drivers off, so that Panos's words don't
@@ -358,6 +368,8 @@ class Screen:
     def toggle_sound(self):
         self.sound = not self.sound
         sprites.sound(self.sound)
+        if self.music:
+            sprites.music_play(self.sound)
 
     def palette(self, colours):
         out = []
@@ -525,7 +537,10 @@ class Screen:
         for body in game.bodies:
             sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
+        self.music = self.load_music(game.arena)
         sprites.start()
+        if self.music and self.sound:
+            sprites.music_play(True)
         cwengine.display(True, seconds)
         beeb.osbyte(15, 1)              # no key typed while it was made ready
 
@@ -547,7 +562,31 @@ class Screen:
     def finish(self):
         cwengine.display(False)
         self.status = sprites.status()
-        sprites.stop()
+        sprites.stop()                  # and the music
+        self.music = False
+
+    def load_music(self, arena):
+        """Whether the arena has music, and the host can play it: put in a sideways RAM bank, a piece at a time, as
+        the picture is, unless it is there already"""
+        if self.music_loaded == arena.filename:
+            return True
+        music = arena.music()
+        if not music:
+            return False
+        self.music_loaded = None
+        offset = 0
+        try:
+            while True:
+                piece = music.read(512)
+                if not piece:
+                    break
+                if not sprites.music(piece, offset):
+                    return False        # no sideways RAM bank free: no music
+                offset += len(piece)
+        finally:
+            music.close()
+        self.music_loaded = arena.filename
+        return True
 
     def results(self, ranked, again):
         """The results in the arena, each robot in its colour, until SPACE, RETURN or ESCAPE, which is given; AGAIN

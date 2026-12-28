@@ -1,5 +1,6 @@
-# Spinner: sits still, spins its turret, and fires at anything its radar sees; until the Ministry of Engagement
-# threatens to bomb it, when it drives off.
+# Spinner: sits still, spins its turret, and fires at anything its radar
+# sees; until the Ministry of Engagement threatens to bomb it, when it drives
+# off.
 
 class Spinner(Robot):
     def think(self):

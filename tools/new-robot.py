@@ -21,50 +21,60 @@ from pathlib import Path
 GAME_DIRPATH = Path(__file__).resolve().parent.parent
 LONGEST_NAME = 10                               # ADFS's leaf names
 
+WIDEST = 78                                     # the Panos editor's lines
 HEADER = '''# {title}: a robot for Class Warfare. (Say here what it does.)
 #
 # What it knows, set before each turn (docs/robots.md says more):
-#   self.x, self.y          its middle, in pixels, 0 to 255 from the left and the top
-#   self.heading            the way its hull faces, in 256ths of a turn: 0 east, 64 north, 128 west, 192 south
-#   self.turret             the way its turret (gun and radar) faces, the same way
-#   self.health             100 to begin with; a hit takes 10
-#   self.gun                ticks until the gun can fire: 0 when it can
-#   self.seen               robots in its radar, nearest first, each (distance, bearing): bearing in 256ths of a
-#                           turn from the turret, positive to the left
-#   self.ahead              pixels it could drive straight ahead before a wall, up to 160
-#   self.bumped, self.hurt  whether it hit a wall or a robot, or was hit, since its last turn
-#   self.tick               the tick it is
-#   self.warning            the Ministry of Engagement's warning, (x, y, radius, ticks), or None
-#   self.wall(x, y)         whether a pixel of the arena is wall
-#   self.threatened()       whether it is where the Ministry's shots may land
+#   self.x, self.y      its middle, in pixels, 0 to 255 from the left and
+#                       the top
+#   self.heading        the way its hull faces, in 256ths of a turn: 0 east,
+#                       64 north, 128 west, 192 south
+#   self.turret         the way its turret (gun and radar) faces, the same
+#   self.health         100 to begin with; a hit takes 10
+#   self.gun            ticks until the gun can fire: 0 when it can
+#   self.seen           robots in its radar, nearest first, each (distance,
+#                       bearing): bearing in 256ths of a turn from the
+#                       turret, positive to the left
+#   self.ahead          pixels it could drive straight ahead before a wall,
+#                       up to 160
+#   self.bumped         whether it hit a wall or a robot since its last turn
+#   self.hurt           whether it was hit since its last turn
+#   self.tick           the tick it is
+#   self.warning        the Ministry of Engagement's warning, (x, y, radius,
+#                       ticks), or None
+#   self.wall(x, y)     whether a pixel of the arena is wall
+#   self.threatened()   whether it is where the Ministry's shots may land
 #
 # Its orders, which stand until changed:
-#   self.speed = n          pixels a tick, -1 to 3
-#   self.turning = n        the hull's turn a tick, -8 (clockwise) to 8
-#   self.turret_turning = n the turret's turn on the hull, -16 to 16
-#   self.fire()             a bullet the way the turret faces, if self.gun is 0
-#   self.escape()           orders to drive out of the Ministry's way
+#   self.speed = n      pixels a tick, -1 to 3
+#   self.turning = n    the hull's turn a tick, -8 (clockwise) to 8
+#   self.turret_turning = n
+#                       the turret's turn on the hull, -16 to 16
+#   self.fire()         a bullet the way the turret faces, if self.gun is 0
+#   self.escape()       orders to drive out of the Ministry's way
 '''
 
 SENSIBLE = '''
 class {title}(Robot):
     def think(self):
-        if self.threatened():                   # the Ministry's crosshairs are on it: away
-            self.escape()
+        if self.threatened():
+            self.escape()           # the Ministry's crosshairs on it: away
             return
-        if self.ahead < 24 or self.bumped:      # a wall ahead: turn, slowly
+        if self.ahead < 24 or self.bumped:
+            # a wall ahead: turn, slowly
             self.speed = 1
             self.turning = 8
         else:
             self.speed = 2
             self.turning = 0
-        if self.seen:                           # a robot in the radar: turn the turret onto it, fire when on it
+        if self.seen:
+            # a robot in the radar: the turret onto it, firing when on it
             distance, bearing = self.seen[0]
             self.turret_turning = bearing
             if -3 <= bearing <= 3:
                 self.fire()
-        else:                                   # nothing seen: sweep
-            self.turret_turning = 10
+        else:
+            self.turret_turning = 10    # nothing seen: sweep
 '''
 
 BARE = '''
@@ -91,7 +101,9 @@ def main():
     if filepath.exists() and not arguments.force:
         sys.exit(f"new-robot: {filepath} is there already (--force to write over it)")
     arguments.dirpath.mkdir(parents=True, exist_ok=True)
-    filepath.write_text(HEADER.format(title=title) + (BARE if arguments.bare else SENSIBLE).format(title=title))
+    text = HEADER.format(title=title) + (BARE if arguments.bare else SENSIBLE).format(title=title)
+    assert max(len(line) for line in text.splitlines()) <= WIDEST, "new-robot: the template is too wide"
+    filepath.write_text(text)
     print(f"new-robot: {filepath}, class {title}. Try it against the tracker:")
     print(f"    micropy classwar-mpy robots.{name}-py robots.tracker-py      on Panos, from a disc made with it")
     print(f"    micropython classwar.py {filepath} robots/tracker.py      on the Mac")

@@ -40,6 +40,8 @@
 
 static int open_now;
 static int started;
+static int music_bank = -2;                    /* -2 not looked for yet; -1 none */
+static int music_loaded, music_playing;
 static unsigned line_lo_address, line_hi_address;
 
 static const unsigned char colour_bytes[4] = { 0x00, 0x0f, 0xf0, 0xff };
@@ -157,6 +159,7 @@ void bs_stop(void) {
     if (!started) {
         return;
     }
+    bs_music_stop();
     started = 0;
     bh_vsync_stop();
     bs_sound(BS_SOUND_QUIET);   /* the engines, which the field kept going, silent */
@@ -468,4 +471,86 @@ int bs_status(struct bs_status *status) {
     status->deferred = p[9];
     status->clock = p[10] | (long)p[11] << 8 | (long)p[12] << 16 | (long)p[13] << 24;
     return 0;
+}
+
+/* Music: tools/make-music.py's bank, its entries */
+#define MUSIC_VSYNC 0x801C
+#define MUSIC_BEGIN 0x801F
+#define MUSIC_STOP 0x8022
+#define MUSIC_BANK_SIZE 0x4000
+
+int bs_music_bank(void) {
+    long banks;
+    int bank;
+
+    if (music_bank == -2) {
+        music_bank = -1;
+        banks = bh_ram_banks();
+        if (banks < 0) {
+            music_bank = -2;
+            return (int)banks;
+        }
+        for (bank = 15; bank >= 0; bank--) {
+            if ((banks & (1L << bank)) && bh_bank_has_rom(bank) == 0) {
+                music_bank = bank;
+                break;
+            }
+        }
+    }
+    return music_bank >= 0 ? music_bank : BS_ENOBANK;
+}
+
+int bs_music_load(const unsigned char *data, unsigned length, unsigned offset) {
+    int status;
+
+    if (offset > MUSIC_BANK_SIZE || length > MUSIC_BANK_SIZE - offset) {
+        return BS_ERANGE;
+    }
+    status = bs_music_bank();
+    if (status < 0) {
+        return status;
+    }
+    status = offset == 0 ? bs_music_stop() : 0;
+    if (status == 0) {
+        music_loaded = 0;
+        status = bh_write_bank(music_bank, 0x8000 + offset, data, length);
+    }
+    if (status == 0) {
+        music_loaded = 1;
+    }
+    return status;
+}
+
+int bs_music_play(void) {
+    unsigned char none[1];
+    int status;
+
+    if (!music_loaded || !started) {
+        return 0;
+    }
+    status = bh_call_bank(music_bank, MUSIC_BEGIN, none, 0, 0);
+    if (status == 0) {
+        status = bh_vsync_first(music_bank, MUSIC_VSYNC);
+    }
+    if (status == 0) {
+        music_playing = 1;
+    }
+    return status;
+}
+
+int bs_music_stop(void) {
+    unsigned char none[1];
+    int status = 0;
+
+    if (!music_playing) {
+        return 0;
+    }
+    music_playing = 0;
+    if (started) {
+        status = bh_vsync_first(BH_BANK_NONE, 0);
+    }
+    if (status == 0) {
+        status = bh_call_bank(music_bank, MUSIC_STOP, none, 0, 0);
+    }
+    return status;
 }

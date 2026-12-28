@@ -1,5 +1,6 @@
-# Sniper: keeps still, sweeping its turret slowly back and forth, and fires only at a robot almost exactly ahead of
-# the gun. When hit, it moves away; and it leaves when the Ministry of Engagement threatens to bomb it.
+# Sniper: keeps still, sweeping its turret slowly back and forth, and fires
+# only at a robot almost exactly ahead of the gun. When hit, it moves away;
+# and it leaves when the Ministry of Engagement threatens to bomb it.
 
 class Sniper(Robot):
     def __init__(self):

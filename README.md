@@ -14,7 +14,7 @@ directory, and in the game's directory type:
 
 The cover shows while the game starts. Then choose the robots, with UP, DOWN and SPACE, and the arena, with LEFT and
 RIGHT, and press RETURN to fight. ESCAPE stops a round; the results stay in the arena until a key, which goes back to choosing, as before.
-ESCAPE there goes back to Panos, to edit a robot. Q turns the sound off and on. Other ways to start, and `+n`, no
+ESCAPE there goes back to Panos, to edit a robot. Q turns the sound, and an arena's music, off and on. Other ways to start, and `+n`, no
 Ministry of Engagement (see the rules):
 
     micropy classwar-mpy mine                              choose from the directory mine
@@ -37,6 +37,7 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `tests/` | tests of the tanks: in emulation, and the host code in a 6502 simulator |
 | `examples/sprites_demo.py` | six tanks circling, with no game: the sprites alone |
 | `robots/` | four robots to fight: spinner, tracker, crawler, sniper |
+| `art/music/`, `tools/make-music.py`, `tools/m5/`, `host/music/` | arenas' music: the scores, the tool that makes each into a sideways RAM bank's image (`arenas/NAME.mus`), its compiler, and the Music 5000 player, adapted from Stratagem's |
 | `tools/new-robot.py` | a new robot from a template: `python3 tools/new-robot.py NAME` writes `robots/NAME.py` |
 | `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
@@ -104,6 +105,14 @@ picture into the screen before the round, and the tanks are drawn over it and ke
 members). `convert` turns any picture, at any size,
 drawn square as the screen shows it, into the arena's colours; its preview outlines the wall cells and marks the
 starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
+
+An arena may have music too, NAME.mus beside it, for a Music 5000. It plays through the round if the host has a
+sideways RAM bank free (a B+ 128K, say); without one, or without the board, the arena is as it was. The Walled Garden
+has a tune, a gentle swing quite unsuited to armoured combat. Q turns it off and on with the rest of the sound.
+
+    uv run python tools/make-music.py garden          art/music/garden.m5, with art/music/orchestra.m5, as arenas/garden.mus
+
+The score's notation is in `tools/m5/score.py`. The music needs beebasm, as the tanks' host code does.
 
 ## The rules
 

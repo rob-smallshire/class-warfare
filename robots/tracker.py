@@ -1,6 +1,7 @@
-# Tracker: turns its turret to the nearest robot it sees and closes in, its hull following the turret, firing when
-# the target is dead ahead of the gun; when it sees nothing, it sweeps its turret round looking. It leaves a zone the
-# Ministry of Engagement threatens to bomb.
+# Tracker: turns its turret to the nearest robot it sees and closes in, its
+# hull following the turret, firing when the target is dead ahead of the
+# gun; when it sees nothing, it sweeps its turret round looking. It leaves a
+# zone the Ministry of Engagement threatens to bomb.
 
 class Tracker(Robot):
     def think(self):
@@ -8,7 +9,8 @@ class Tracker(Robot):
             self.escape()
         elif self.seen:
             distance, bearing = self.seen[0]
-            offset = ((self.turret - self.heading + 128) & 255) - 128     # the turret, from the hull
+            # the turret, from the hull
+            offset = ((self.turret - self.heading + 128) & 255) - 128
             self.turning = offset
             self.turret_turning = bearing - self.turning
             self.speed = 2 if distance > 40 else 0
