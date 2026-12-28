@@ -1,4 +1,5 @@
-# Crawler: follows the walls round the arena, turning left at each, and fires at whatever crosses its path.
+# Crawler: follows the walls round the arena, turning left at each, its turret sweeping, and fires at whatever its
+# radar crosses.
 
 class Crawler(Robot):
     def think(self):
@@ -8,5 +9,6 @@ class Crawler(Robot):
         else:
             self.turning = 0
             self.speed = 3
+        self.turret_turning = 6
         if self.seen and self.seen[0][1] * self.seen[0][1] < 16:
             self.fire()

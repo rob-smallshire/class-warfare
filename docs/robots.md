@@ -1,25 +1,25 @@
 # Writing a robot
 
-A robot is a Python class, a subclass of `Robot`, in a file of its own. The game gives it a turn to think, and
-between turns carries out the orders it left: how fast to drive and how fast to turn. Write it in the Panos editor,
-then name its file to the game:
+A robot is a Python class, a subclass of `Robot`, in a file of its own. It is a tank: a hull that drives and turns,
+and on it a turret, with the gun and the radar, that turns by itself. The game gives it a turn to think, and between
+turns carries out the orders it left: how fast to drive, how fast to turn the hull, and how fast to turn the turret.
+Write it in the Panos editor, then name its file to the game:
 
     micropy classwar-py tracker-py mine-py
 
-A file can be named more than once, for more robots of its class. Up to 8 robots fight; the last left wins.
+A file can be named more than once, for more robots of its class. Up to 6 robots fight; the last left wins. They
+are told apart by colour, red, yellow and cyan, and the fourth to sixth by a second design of tank.
 
 ```python
 class Tracker(Robot):
     def think(self):
         if self.seen:
             distance, bearing = self.seen[0]
-            self.turning = bearing
-            self.speed = 2 if distance > 40 else 0
+            self.turret_turning = bearing
             if -4 <= bearing <= 4:
                 self.fire()
         else:
-            self.turning = 8
-            self.speed = 1
+            self.turret_turning = 12
 ```
 
 `Robot` is there without an import. The file is run once, when the game starts; `__init__(self)`, if the class has
@@ -28,8 +28,8 @@ one, is called with no arguments.
 ## Turns
 
 The game moves in ticks. At each tick one robot thinks, and then everything moves: every robot by its orders, and
-every bullet. The robots think in turn, in an order shuffled again each round, so that with 8 robots each thinks every
-8 ticks. Robots don't act while they think; they only leave orders, which stand until changed.
+every bullet. The robots think in turn, in an order shuffled again each round, so that with 6 robots each thinks every
+6 ticks. Robots don't act while they think; they only leave orders, which stand until changed.
 
 ## What a robot knows
 
@@ -37,26 +37,29 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 
 | Attribute | |
 |---|---|
-| `x`, `y` | where its middle is, in pixels: x from 0 at the left to 319, y from 0 at the top to 223 |
-| `heading` | the way it faces, in 256ths of a turn: 0 east, 64 north, 128 west, 192 south |
+| `x`, `y` | where its middle is, in pixels: from 0 at the left and the top to 255 |
+| `heading` | the way its hull faces, in 256ths of a turn: 0 east, 64 north, 128 west, 192 south |
+| `turret` | the way its turret, and so its gun and radar, faces, the same way |
 | `health` | 100 to begin with; a hit takes 10, and at 0 the robot is out |
 | `gun` | ticks until the gun can fire again: 0 when it can |
-| `seen` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from its heading, positive to the left |
-| `ahead` | how far, in pixels, it could drive straight ahead before a wall, up to 160 |
+| `seen` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from its turret, positive to the left |
+| `ahead` | how far, in pixels, its hull could drive straight ahead before a wall, up to 160 |
 | `bumped` | whether it ran into a wall or a robot since its last turn |
 | `hurt` | whether a bullet hit it since its last turn |
 | `tick` | the tick it is |
 
-The radar sees 16 256ths of a turn either side of the heading, 45 degrees in all, up to 240 pixels, and not through
-walls. `self.wall(x, y)` says whether there is a wall at a pixel of the arena.
+The radar sees 16 256ths of a turn either side of the turret, 45 degrees in all, up to 240 pixels, and not through
+walls. `self.wall(x, y)` says whether there is a wall at a pixel of the arena. Walls are whole cells of 8 pixels, a
+32 by 32 grid, with the edge all wall.
 
 ## Orders
 
 | | |
 |---|---|
 | `self.speed = n` | pixels a tick, from -1 (backwards) to 3 |
-| `self.turning = n` | 256ths of a turn a tick, from -8 (clockwise) to 8 (anticlockwise) |
-| `self.fire()` | a bullet, now, the way it faces, if `gun` is 0; then the gun takes 8 ticks to load |
+| `self.turning = n` | the hull's turn, in 256ths of a turn a tick, from -8 (clockwise) to 8 (anticlockwise) |
+| `self.turret_turning = n` | the turret's turn on the hull, from -16 to 16; the turret turns with the hull as well |
+| `self.fire()` | a bullet, now, the way the turret faces, if `gun` is 0; then the gun takes 8 ticks to load |
 
 Orders out of range are brought into it. A bullet flies 4 pixels a tick until it hits a wall or a robot.
 

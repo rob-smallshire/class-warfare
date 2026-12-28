@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run a battle on emulated Panos, with pictures of the screen as it goes.
 
-    VARIANT=float-sprites uv run --project ~/Code/panos-micropython python tools/panos-battle.py \
-        [--at 20 --at 60] [-- -a maze -s 7] robots/tracker.py robots/sniper.py ...
+    VARIANT=classwar uv run --project ~/Code/panos-micropython python tools/panos-battle.py \
+        [--at 20 --at 60] [--every 10] [--options "+a maze +s 7"] robots/tracker.py robots/sniper.py ...
 
 Uses panos-micropython's tools/panos-test.py (PANOS_MICROPYTHON_DIRPATH, ~/Code/panos-micropython by default) to make
 a hard disc with MicroPython, which must be built with the game's modules (make VARIANT=float
@@ -54,6 +54,7 @@ def main():
     parser.add_argument("robots", nargs="+", type=Path)
     parser.add_argument("--options", default="", help="the game's options, such as \"-a maze -s 7\"")
     parser.add_argument("--at", type=float, action="append", default=[], help="emulated seconds to take a picture at")
+    parser.add_argument("--every", type=float, help="also a picture every so many emulated seconds, from the first --at")
     parser.add_argument("--out", type=Path, default=GAME_DIRPATH / "build" / "shots")
     parser.add_argument("--work", type=Path, default=GAME_DIRPATH / "build" / "panos-battle")
     parser.add_argument("--speed", default="50")
@@ -90,7 +91,10 @@ def main():
         start = panos.seconds()
         result = panos.console.run(command, prompt="->", wait=False)
         output = []
-        for at in sorted(arguments.at):
+        times = sorted(arguments.at)
+        if arguments.every and times:
+            times = [times[0] + i * arguments.every for i in range(int((arguments.timeout - times[0]) / arguments.every))]
+        for at in times:
             wait = at - (panos.seconds() - start)
             if wait > 0:
                 result = panos.console.read(prompt="->", timeout=wait)

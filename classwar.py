@@ -24,60 +24,28 @@ try:
 except ImportError:
     sprites = None
 
-CELL = 16                       # pixels a side of an arena cell
-COLS = 20
-ROWS = 14                       # 320 by 224 pixels, above a text window of 4 rows
+CELL = 8                        # pixels a side of a wall cell
+COLS = ROWS = 32                # the arena: 256 pixels square, at the screen's left, the scores to its right
 TICKS = 3000                    # the longest battle
+MAX_ROBOTS = 6                  # three colours, two designs
 
+# Each arena: its starts, in pixels, in pairs a half turn apart, so that 2, 4 or 6 robots start fairly; and its
+# walls, as rectangles of cells (left, top, right, bottom, inclusive), each repeated a half turn about the middle.
+# The cells round the edge are walls too. Gaps are 3 cells or more, wide enough for a robot.
 ARENAS = {
-    "open": [
-        "####################",
-        "#1................2#",
-        "#..................#",
-        "#.....5......6.....#",
-        "#..................#",
-        "#..................#",
-        "#..................#",
-        "#..................#",
-        "#..................#",
-        "#..................#",
-        "#.....7......8.....#",
-        "#..................#",
-        "#3................4#",
-        "####################",
-    ],
-    "pillars": [
-        "####################",
-        "#1.......##.......2#",
-        "#..................#",
-        "#...##.5......##...#",
-        "#...##........##...#",
-        "#.........##.......#",
-        "#.6.......##.....7.#",
-        "#..................#",
-        "#...##........##...#",
-        "#...##......8.##...#",
-        "#..................#",
-        "#..................#",
-        "#3.......##.......4#",
-        "####################",
-    ],
-    "maze": [
-        "####################",
-        "#1......#..#......2#",
-        "#.####..#..#..####.#",
-        "#.#.............5#.#",
-        "#.#..####..####..#.#",
-        "#......#....#......#",
-        "#..6...#....#...7..#",
-        "#......#....#......#",
-        "#.#..####..####..#.#",
-        "#.#8.............#.#",
-        "#.####..#..#..####.#",
-        "#.......#..#.......#",
-        "#3......#..#......4#",
-        "####################",
-    ],
+    "open": (
+        [(28, 28), (228, 28), (28, 128)],
+        [(11, 11, 12, 12), (19, 11, 20, 12)],
+    ),
+    "pillars": (
+        [(28, 28), (228, 28), (28, 128)],
+        [(15, 1, 16, 6), (7, 7, 8, 8), (23, 7, 24, 8), (7, 15, 10, 16), (14, 14, 15, 17)],
+    ),
+    "maze": (
+        [(28, 28), (228, 28), (28, 128)],
+        [(5, 5, 12, 5), (5, 6, 5, 10), (19, 5, 26, 5), (26, 6, 26, 10), (15, 1, 16, 4), (15, 9, 16, 13),
+         (9, 15, 13, 16)],
+    ),
 }
 
 # The robot, facing east and north-east: 'p' its ink, 'o' its contrast. The other six ways are these turned.
@@ -110,8 +78,16 @@ NORTH_EAST = [
     ".....p......",
 ]
 
-# Each robot's ink and contrast, in MODE 1's colours: 0 black, 1 red, 2 yellow, 3 white
-COLOURS = [(3, 1), (2, 1), (1, 2), (3, 2), (1, 3), (2, 3), (2, 0), (3, 0)]
+# The screen's colours: black, and three for the robots, the walls' rims in the third. Robot n has colour
+# 1 + n % 3 and design n // 3; its contrast colour, for now, black for the first design and the next colour for the
+# second.
+PALETTE = (0, 1, 3, 6)          # black, red, yellow, cyan
+WALL_COLOUR = 3
+
+
+def colours(index):
+    ink = 1 + index % 3
+    return ink, (0 if index < 3 else 1 + (index + 1) % 3)
 
 
 
@@ -124,7 +100,7 @@ class Robot:
         pass
 
     def fire(self):
-        """Fire a bullet the way the robot faces, if the gun is ready (self.gun is 0)."""
+        """Fire a bullet the way the turret faces, if the gun is ready (self.gun is 0)."""
         self._fire = True
 
     def wall(self, x, y):
@@ -174,31 +150,36 @@ class Game:
         self.random = Random(seed)
         self.seed = seed
         self.arena_name = arena_name
-        rows = ARENAS[arena_name]
-        self.walls = bytearray(COLS * ROWS)
-        starts = {}
-        for r in range(ROWS):
-            for c in range(COLS):
-                ch = rows[r][c]
-                if ch == "#":
-                    self.walls[r * COLS + c] = 1
-                elif "1" <= ch <= "8":
-                    starts[int(ch)] = (c * CELL + CELL // 2, r * CELL + CELL // 2)
-        cwengine.reset(self.walls)
-        order = list(range(len(classes)))
-        self.random.shuffle(order)
+        half_starts, rectangles = ARENAS[arena_name]
+        self.walls = walls = bytearray(COLS * ROWS)
+        last = COLS - 1
+        for i in range(COLS):
+            walls[i] = walls[last * COLS + i] = walls[i * COLS] = walls[i * COLS + last] = 1
+        for left, top, right, bottom in rectangles:
+            for r in range(top, bottom + 1):
+                for c in range(left, right + 1):
+                    walls[r * COLS + c] = walls[(last - r) * COLS + last - c] = 1
+        cwengine.reset(walls)
+        size = COLS * CELL
+        starts = []
+        for x, y in half_starts:
+            starts += [(x, y), (size - x, size - y)]
+        starts = starts[:(len(classes) + 1) & ~1]   # the first pairs: as many as the robots, or one more
+        self.random.shuffle(starts)
         self.bodies = []
         for index, cls in enumerate(classes):
-            x, y = starts[order[index] + 1]
+            x, y = starts[index]
             # Facing the middle of the arena, to the nearest eighth of a turn
-            east = x < COLS * CELL // 2
-            south = y < ROWS * CELL // 2
-            heading = (224 if south else 32) if east else (160 if south else 96)
-            cwengine.add(x, y, heading, COLOURS[index][0])
+            east = x < size // 2
+            south = y < size // 2
+            heading = (0 if x < size // 2 else 128) if y == size // 2 else \
+                (224 if south else 32) if east else (160 if south else 96)
+            cwengine.add(x, y, heading, colours(index)[0])
             robot = cls()
             robot._game = self
             robot.speed = 0
             robot.turning = 0
+            robot.turret_turning = 0
             self.bodies.append(Body(robot, index, (cls.name or cls.__name__)[:9]))
         self.tick = 0
         self.round = []
@@ -206,17 +187,17 @@ class Game:
 
     def think(self, body):
         robot = body.robot
-        (robot.x, robot.y, robot.heading, robot.health, robot.gun, robot.bumped, robot.hurt, robot.ahead,
-         robot.seen) = cwengine.sense(body.index)
+        (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hurt,
+         robot.ahead, robot.seen) = cwengine.sense(body.index)
         robot.tick = self.tick
         robot._fire = False
         try:
             robot.think()
         except Exception as e:
             body.broken = "%s: %s" % (type(e).__name__, e)
-            cwengine.orders(body.index, 0, 0)
+            cwengine.orders(body.index, 0, 0, 0)
             return
-        cwengine.orders(body.index, robot.speed, robot.turning)
+        cwengine.orders(body.index, robot.speed, robot.turning, robot.turret_turning)
         if robot._fire:
             cwengine.fire(body.index)
 
@@ -240,7 +221,7 @@ class Game:
             if self.screen:
                 cwengine.show()
                 if self.tick % 16 == 0:
-                    self.screen.draw_scores()
+                    self.screen.draw_scores(self.tick)
             if timing:
                 t3 = centiseconds()
                 self.times[0] += t1 - t0
@@ -257,15 +238,23 @@ class Game:
 
 
 class Screen:
-    """The battle on the BBC Micro's screen, through the sprites module."""
+    """The battle on the BBC Micro's screen, through the sprites module: the arena on the left, 256 pixels square,
+    and the scores on the right, in text columns 32 to 39."""
 
     def __init__(self, game):
         self.game = game
         self.scores = None
+        self.mode = None
 
     def start(self):
+        self.mode = beeb.mode()
         beeb.mode(129)
+        out = [23, 1, 0, 0, 0, 0, 0, 0, 0, 0]                 # no cursor
+        for logical, actual in enumerate(PALETTE):
+            out += [19, logical, actual, 0, 0, 0]
+        beeb.vdu(*out)
         self.draw_arena()
+        self.draw_title()
         sprites.open()
         east, north_east = EAST, NORTH_EAST
         for facing in range(0, 8, 2):
@@ -274,62 +263,95 @@ class Screen:
             east = sprites.turn(east)
             north_east = sprites.turn(north_east)
         for body in self.game.bodies:
-            ink, contrast = COLOURS[body.index]
+            ink, contrast = colours(body.index)
             sprites.colours(body.index, ink, contrast)
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         sprites.start()
         cwengine.display(True)
-        self.draw_scores()
+        self.draw_scores(0)
 
     def draw_arena(self):
-        # Each cell is 2 by 2 characters of 8 by 8 pixels: bricks for a wall (red, with black mortar), and a red dot
-        # at the corner of a floor cell
-        bricks = []
-        for y in range(16):
-            row = 0
-            for x in range(16):
-                mortar = y % 4 == 3 or x % 8 == (7 if y % 8 < 4 else 3)
-                row = row << 1 | mortar
-            bricks.append(row)
-        vdu = [23, 1, 0, 0, 0, 0, 0, 0, 0, 0]                  # no cursor
-        for code, (top, left) in ((224, (0, 0)), (225, (0, 8)), (226, (8, 0)), (227, (8, 8))):
-            vdu += [23, code] + [(bricks[top + i] >> (8 - left)) & 0xFF for i in range(8)]
-        vdu += [23, 228, 0x80, 0, 0, 0, 0, 0, 0, 0]
-        beeb.vdu(*vdu)
-        for r in range(ROWS):
-            for half in (0, 1):
-                line = [31, 0, r * 2 + half]
-                colour = None
-                for c in range(COLS):
-                    wall = self.game.walls[r * COLS + c]
-                    if wall != colour:
-                        line += [17, 0, 17, 129] if wall else [17, 1, 17, 128]
-                        colour = wall
-                    if wall:
-                        line += [224 + half * 2, 225 + half * 2]
-                    else:
-                        line += [228 if half == 0 else 32, 32]
-                beeb.vdu(*line)
-        beeb.vdu(17, 128, 28, 0, 31, 39, 28, 12)              # the text window below, cleared
+        # As in Don't Dither!: each wall cell is a character, drawn with a rim along each side that has no wall
+        # beside it, and a dot where two such sides meet round a corner, so that joined cells make one outlined
+        # shape. The characters are made as they are needed, from 224 up.
+        walls = self.game.walls
+        last = COLS - 1
 
-    def draw_scores(self):
+        def wall(c, r):
+            return not (0 <= c <= last and 0 <= r <= last) or walls[r * COLS + c]
+
+        codes = {}
+        out = [17, WALL_COLOUR, 17, 128]
+        for r in range(ROWS):
+            out += [31, 0, r]
+            for c in range(COLS):
+                if not walls[r * COLS + c]:
+                    out.append(32)
+                    continue
+                n, e, s, w = wall(c, r - 1), wall(c + 1, r), wall(c, r + 1), wall(c - 1, r)
+                rows = [0] * 8
+                for i in range(8):
+                    rows[i] = (0x80 if not w else 0) | (0x01 if not e else 0)
+                if not n:
+                    rows[0] = 0xFF
+                if not s:
+                    rows[7] = 0xFF
+                if n and w and not wall(c - 1, r - 1):
+                    rows[0] |= 0x80
+                if n and e and not wall(c + 1, r - 1):
+                    rows[0] |= 0x01
+                if s and w and not wall(c - 1, r + 1):
+                    rows[7] |= 0x80
+                if s and e and not wall(c + 1, r + 1):
+                    rows[7] |= 0x01
+                key = bytes(rows)
+                code = codes.get(key)
+                if code is None:
+                    code = 224 + len(codes)
+                    if code > 253:
+                        raise ValueError("too many kinds of wall cell")
+                    codes[key] = code
+                    beeb.vdu(23, code, *rows)
+                out.append(code)
+        beeb.vdu(*out)
+        # The health bars' characters: 254 a whole 8 pixels, 255 the left 4
+        beeb.vdu(23, 254, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 23, 255, 0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0, 0)
+
+    def draw_title(self):
+        out = [17, WALL_COLOUR]
+        for row, text in ((1, " CLASS"), (2, "WARFARE")):
+            out += [31, 32, row] + [ord(ch) for ch in text]
+        beeb.vdu(*out)
+
+    def draw_scores(self, tick):
         scores = [cwengine.state(body.index)[:2] for body in self.game.bodies]
-        if scores == self.scores:
-            return
-        self.scores = scores
-        out = [30]
-        for body in self.game.bodies:
-            ink, contrast = COLOURS[body.index]
-            alive, health = scores[body.index]
-            out += [31, (body.index // 4) * 20, body.index % 4, 17, ink]
-            text = "%-9s %3d %s" % (body.name, health, "  " if alive else "x ")
-            out += [ord(ch) for ch in text]
+        out = [17, WALL_COLOUR, 31, 32, 30] + [ord(ch) for ch in "%7d" % tick]
+        if scores != self.scores:
+            self.scores = scores
+            for body in self.game.bodies:
+                ink = colours(body.index)[0]
+                alive, health = scores[body.index]
+                row = 5 + body.index * 4
+                name = body.name if alive else body.name[:7] + "x"
+                out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-8s" % name[:8]]
+                halves = (health * 16 + 99) // 100
+                bar = [254] * (halves // 2) + [255] * (halves % 2)
+                out += [31, 32, row + 1] + bar + [32] * (8 - len(bar))
         beeb.vdu(*out)
 
     def finish(self):
-        self.draw_scores()
+        # The winner, if any, under the scores; then, after a few seconds, the screen as it was, for the results
+        self.draw_scores(self.game.tick)
         cwengine.display(False)
         sprites.stop()
+        winners = [body for body in self.game.bodies if cwengine.state(body.index)[0]]
+        if len(winners) == 1:
+            out = [17, colours(winners[0].index)[0], 31, 32, 28] + [ord(ch) for ch in "%-8s" % winners[0].name[:8]]
+            beeb.vdu(*out + [31, 32, 29] + [ord(ch) for ch in "    wins"])
+        ended = centiseconds()
+        while centiseconds() - ended < 500:
+            pass
+        beeb.mode(self.mode)
 
 
 def load(filename):
@@ -371,8 +393,8 @@ def main(args):
         else:
             classes += load(args[i])
             i += 1
-    if not 2 <= len(classes) <= 8:
-        print("classwar: name 2 to 8 robots")
+    if not 2 <= len(classes) <= MAX_ROBOTS:
+        print("classwar: name 2 to %d robots" % MAX_ROBOTS)
         return
     loaded = centiseconds()
     game = Game(classes, arena, seed)

@@ -3,13 +3,14 @@
 // bullets, moves them, works out what a robot senses, and, when the game is drawn, tells the host's sprite code
 // (src/beebsprites.c) where everything is each tick.
 //
-//   cwengine.reset(walls)                 a new battle: walls, 280 bytes, a row of 20 at a time, 1 for a wall
-//   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels; colour for its bullets
-//   cwengine.sense(n) -> (x, y, heading, health, gun, bumped, hurt, ahead, seen)
+//   cwengine.reset(walls)                 a new battle: walls, 1024 bytes, a row of 32 cells at a time, 1 for a wall
+//   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels, its turret facing as its hull;
+//                                         colour for its bullets
+//   cwengine.sense(n) -> (x, y, heading, turret, health, gun, bumped, hurt, ahead, seen)
 //                                         what robot n knows, as docs/robots.md has it; bumped and hurt start
 //                                         again from False
-//   cwengine.orders(n, speed, turning)    its standing orders, brought into range
-//   cwengine.fire(n) -> bool              a bullet from robot n, if its gun is ready
+//   cwengine.orders(n, speed, turning, turret_turning)   its standing orders, brought into range
+//   cwengine.fire(n) -> bool              a bullet from robot n's turret, if its gun is ready
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
 //   cwengine.state(n) -> (alive, health, shots, hits)
 //   cwengine.alive() -> count
@@ -28,10 +29,11 @@
 #include "beebsprites.h"
 #endif
 
-#define COLS 20
-#define ROWS 14
-#define CELL 16
-#define MAX_BODIES 8
+#define COLS 32
+#define ROWS 32
+#define CELL 8              // pixels a side of a wall cell: the arena is 256 pixels square
+#define CELL_SHIFT 7        // a cell in sixteenths of a pixel, as a shift
+#define MAX_BODIES 6
 #define MAX_BULLETS 24
 #define HEALTH 100
 #define DAMAGE 10
@@ -40,11 +42,12 @@
 #define MAX_SPEED 3
 #define MIN_SPEED -1
 #define MAX_TURN 8
+#define MAX_TURRET_TURN 16
 #define RADAR_HALF 16
 #define RADAR_RANGE 240
 #define AHEAD_RANGE 160
-#define REACH 5
-#define CLOSE 11
+#define REACH 6
+#define CLOSE 12
 #define HIT 6
 #define MIN_FIELDS 3
 
@@ -62,8 +65,9 @@ static const unsigned char atan_table[65] = {
 
 typedef struct {
     int x16, y16;           // its middle, in sixteenths of a pixel
-    int heading;            // 0 to 255, 0 east, 64 north
-    int health, gun, speed, turning;
+    int heading;            // the hull's, 0 to 255, 0 east, 64 north
+    int turret;             // the turret's, gun and radar, the same way
+    int health, gun, speed, turning, turret_turning;
     int bumped, hurt, alive;
     int shots, hits;
     int colour;
@@ -144,7 +148,7 @@ static int isqrt(int n) {
 
 // The arena has walls all round, and nothing passes a wall, so anything in it is in the grid
 static int wall_at(int x16, int y16) {
-    int c = x16 >> 8, r = y16 >> 8;
+    int c = x16 >> CELL_SHIFT, r = y16 >> CELL_SHIFT;
     if (c < 0 || c >= COLS || r < 0 || r >= ROWS) {
         return 1;
     }
@@ -189,7 +193,7 @@ static mp_obj_t cw_reset(mp_obj_t walls_in) {
     int i;
     mp_get_buffer_raise(walls_in, &info, MP_BUFFER_READ);
     if (info.len != COLS * ROWS) {
-        mp_raise_ValueError(MP_ERROR_TEXT("walls are 280 bytes"));
+        mp_raise_ValueError(MP_ERROR_TEXT("walls are 1024 bytes"));
     }
     for (i = 0; i < COLS * ROWS; i++) {
         walls[i] = ((unsigned char *)info.buf)[i] != 0;
@@ -207,12 +211,14 @@ static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body_t *body;
     (void)n_args;
     if (body_count == MAX_BODIES) {
-        mp_raise_ValueError(MP_ERROR_TEXT("8 robots at most"));
+        mp_raise_ValueError(MP_ERROR_TEXT("6 robots at most"));
     }
     body = &bodies[body_count];
     body->x16 = mp_obj_get_int(args[0]) * 16;
     body->y16 = mp_obj_get_int(args[1]) * 16;
     body->heading = mp_obj_get_int(args[2]) & 255;
+    body->turret = body->heading;
+    body->turret_turning = 0;
     body->colour = mp_obj_get_int(args[3]) & 3;
     body->health = HEALTH;
     body->gun = 0;
@@ -232,7 +238,7 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
     int n = body - bodies;
     int ahead, x16, y16, sx, sy, i, j, dx, dy, distance, bearing;
     int seen_distance[MAX_BODIES], seen_bearing[MAX_BODIES], seen_count = 0;
-    mp_obj_t items[9], pair[2], seen[MAX_BODIES];
+    mp_obj_t items[10], pair[2], seen[MAX_BODIES];
 
     // Ahead: how far it could drive straight on, in steps of 4 pixels
     sx = cos16(body->heading) * 4;
@@ -246,7 +252,7 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
             break;
         }
     }
-    // The radar
+    // The radar, on the turret
     for (i = 0; i < body_count; i++) {
         other = &bodies[i];
         if (i == n || !other->alive) {
@@ -261,7 +267,7 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
         if (distance > RADAR_RANGE) {
             continue;
         }
-        bearing = ((atan2_256(-dy, dx) - body->heading + 128) & 255) - 128;
+        bearing = ((atan2_256(-dy, dx) - body->turret + 128) & 255) - 128;
         if (bearing < -RADAR_HALF || bearing > RADAR_HALF || !clear_line(body->x16, body->y16, dx, dy, distance)) {
             continue;
         }
@@ -283,15 +289,16 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
     items[0] = MP_OBJ_NEW_SMALL_INT(body->x16 >> 4);
     items[1] = MP_OBJ_NEW_SMALL_INT(body->y16 >> 4);
     items[2] = MP_OBJ_NEW_SMALL_INT(body->heading);
-    items[3] = MP_OBJ_NEW_SMALL_INT(body->health);
-    items[4] = MP_OBJ_NEW_SMALL_INT(body->gun);
-    items[5] = mp_obj_new_bool(body->bumped);
-    items[6] = mp_obj_new_bool(body->hurt);
-    items[7] = MP_OBJ_NEW_SMALL_INT(ahead);
-    items[8] = mp_obj_new_list(seen_count, seen);
+    items[3] = MP_OBJ_NEW_SMALL_INT(body->turret);
+    items[4] = MP_OBJ_NEW_SMALL_INT(body->health);
+    items[5] = MP_OBJ_NEW_SMALL_INT(body->gun);
+    items[6] = mp_obj_new_bool(body->bumped);
+    items[7] = mp_obj_new_bool(body->hurt);
+    items[8] = MP_OBJ_NEW_SMALL_INT(ahead);
+    items[9] = mp_obj_new_list(seen_count, seen);
     body->bumped = 0;
     body->hurt = 0;
-    return mp_obj_new_tuple(9, items);
+    return mp_obj_new_tuple(10, items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_sense_obj, cw_sense);
 
@@ -306,13 +313,15 @@ static int clamp(mp_obj_t value_in, int low, int high) {
     return value < low ? low : value > high ? high : (int)value;
 }
 
-static mp_obj_t cw_orders(mp_obj_t n_in, mp_obj_t speed_in, mp_obj_t turning_in) {
-    body_t *body = get_body(n_in);
-    body->speed = clamp(speed_in, MIN_SPEED, MAX_SPEED);
-    body->turning = clamp(turning_in, -MAX_TURN, MAX_TURN);
+static mp_obj_t cw_orders(size_t n_args, const mp_obj_t *args) {
+    body_t *body = get_body(args[0]);
+    (void)n_args;
+    body->speed = clamp(args[1], MIN_SPEED, MAX_SPEED);
+    body->turning = clamp(args[2], -MAX_TURN, MAX_TURN);
+    body->turret_turning = clamp(args[3], -MAX_TURRET_TURN, MAX_TURRET_TURN);
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_3(cw_orders_obj, cw_orders);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_orders_obj, 4, 4, cw_orders);
 
 static mp_obj_t cw_fire(mp_obj_t n_in) {
     body_t *body = get_body(n_in);
@@ -326,8 +335,8 @@ static mp_obj_t cw_fire(mp_obj_t n_in) {
     if (slot == MAX_BULLETS) {
         return mp_const_false;
     }
-    c = cos16(body->heading);
-    s = sin16(body->heading);
+    c = cos16(body->turret);
+    s = sin16(body->turret);
     bullet = &bullets[slot];
     bullet->owner = body - bodies;
     bullet->x16 = body->x16 + c * 8;
@@ -365,6 +374,7 @@ static mp_obj_t cw_step(void) {
             body->gun--;
         }
         body->heading = (body->heading + body->turning) & 255;
+        body->turret = (body->turret + body->turning + body->turret_turning) & 255;     // it turns with the hull
         if (body->speed) {
             x16 = body->x16 + cos16(body->heading) * body->speed;
             y16 = body->y16 - sin16(body->heading) * body->speed;
