@@ -3036,7 +3036,7 @@ hud_x = &84
 .picture_done
     RTS
 
-\ Sounds: Acornsoft Planetoid's (as Planetoid Horizons has them: its docs/planetoid-sounds.md), played by OSWORD 7
+\ Sounds: Acornsoft Planetoid's, played by OSWORD 7
 \ as Planetoid plays them, the channels flushed and the voices of a sound synchronised.
 \
 \ sound: +5 a sound: 0 a shot, 1 a hit, 2 a tank destroyed. Played unless a weightier one is still being held (the
