@@ -77,6 +77,7 @@ typedef struct {
     int shots, hits;
     int colour;
     int visible;            // drawn: alive, as of a tick before
+    int shown_health;       // health as of a tick before, for the scores
 } body_t;
 
 typedef struct {
@@ -107,6 +108,8 @@ static int blast_count;
 #if MICROPY_PY_SPRITES
 static blast_t due_blasts[BLASTS];
 static int due_count;
+static int shows;           // ticks sent to the host, which counts them on its clock
+static int sent_health[MAX_BODIES];
 static unsigned last_field;
 static int next_spark;
 #endif
@@ -257,6 +260,7 @@ static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body->hurt = 0;
     body->alive = 1;
     body->visible = 1;
+    body->shown_health = HEALTH;
     body->shots = 0;
     body->hits = 0;
     return MP_OBJ_NEW_SMALL_INT(body_count++);
@@ -509,6 +513,21 @@ static struct bs_target *bullet_entry(int *count, int slot, int x, int y, int co
     return entry;
 }
 
+// The scores, if a robot's health changed: as of a tick before, when the shell that changed it gets there, unless
+// NOW
+static void send_scores(int now) {
+    int health[MAX_BODIES], i, changed = 0;
+    for (i = 0; i < body_count; i++) {
+        health[i] = now ? bodies[i].health : bodies[i].shown_health;
+        changed |= health[i] != sent_health[i];
+        sent_health[i] = health[i];
+        bodies[i].shown_health = bodies[i].health;
+    }
+    if (changed) {
+        check(bs_scores(shows, health, body_count));
+    }
+}
+
 static void send_places(int flags, int jump) {
     struct bs_target targets[MAX_BODIES];
     bullet_t *bullet;
@@ -580,9 +599,17 @@ static void send_places(int flags, int jump) {
 static mp_obj_t cw_display(mp_obj_t on_in) {
     #if MICROPY_PY_SPRITES
     struct bs_status status;
+    int i;
     displaying = mp_obj_is_true(on_in);
-    if (displaying) {
+    if (!displaying) {
+        send_scores(1);     // as they are at the end
+    } else {
+        shows = 0;
+        for (i = 0; i < body_count; i++) {
+            sent_health[i] = -1;
+        }
         send_places(0, 1);
+        send_scores(1);
         check(bs_status(&status));
         last_field = status.fields;
     }
@@ -606,6 +633,8 @@ static mp_obj_t cw_show(void) {
     } while (((status.fields - last_field) & 0xffff) < MIN_FIELDS);
     last_field = status.fields;
     send_places(BS_TICK, 0);
+    shows++;
+    send_scores(0);
     #endif
     return mp_const_none;
 }

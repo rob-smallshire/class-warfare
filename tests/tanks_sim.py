@@ -24,7 +24,7 @@ spec.loader.exec_module(shapes)
 
 BASE = 0x8000
 CALL_INIT, CALL_TANK, CALL_FORGET, CALL_CHECKSUM, CALL_TARGETS, CALL_FIELD = (BASE + 3 * i for i in range(6))
-CALL_RATE, CALL_FIRE, CALL_AREA = BASE + 21, BASE + 24, BASE + 27
+CALL_RATE, CALL_FIRE, CALL_AREA, CALL_SCORES = BASE + 21, BASE + 24, BASE + 27, BASE + 30
 BLOCK = 0x0600
 STUB = 0x0700
 FIELD_CYCLES = 40000
@@ -239,6 +239,54 @@ def main():
     got = bytes(host.memory.shadow)
     wrong = sum(a != b for a, b in zip(got, background))
     check(wrong == 0, f"everything hidden: the screen as it was ({wrong} bytes differ)")
+
+    # The scores: health bars, an x for a tank that is out, and the clock, counted on by each tick, in a made-up
+    # font in place of the MOS's at &C000
+    font = bytes((c * 37 + r * 11) & 0xFF for c in range(96) for r in range(8))
+    host.memory.main[0xC000:0xC000 + len(font)] = font
+
+    def line_address(y):
+        return 0x3000 + (y >> 3) * 640 + (y & 7)
+
+    def hud_expected(screen, health, tick):
+        for t, h in enumerate(health):
+            ink = COLOUR_BYTES[1 + t % 3]
+            pixels = (h * 48 + 99) // 100
+            for y in range((5 + 4 * t) * 8 + 1, (5 + 4 * t) * 8 + 6):
+                for b in range(12):
+                    k = max(0, min(4, pixels - 4 * b))
+                    screen[line_address(y) + 34 * 16 + 8 * b - 0x3000] = (0, 0x88, 0xCC, 0xEE, 0xFF)[k] & ink
+            if h == 0:
+                put_char(screen, 39, 4 + 4 * t, ord("x"), ink)
+        for i, ch in enumerate("%6d" % tick):
+            put_char(screen, 33 + i, 30, ord(ch), 0xFF)
+
+    def put_char(screen, column, row, code, colour):
+        for r in range(8):
+            g = font[(code - 32) * 8 + r]
+            address = line_address(row * 8 + r) + 16 * column - 0x3000
+            screen[address] = ((g & 0xF0) | (g >> 4)) & colour
+            screen[address + 8] = (((g & 0x0F) << 4) | (g & 0x0F)) & colour
+
+    def hud_as_expected(health, tick, what):
+        expected = bytearray(host.memory.shadow)
+        hud_expected(expected, health, tick)
+        wrong = sum(a != b for a, b in zip(host.memory.shadow, expected))
+        check(wrong == 0, f"{what}: the scores as drawn by the model ({wrong} bytes differ)")
+
+    health = [100, 73, 50, 1, 0, 100]
+    host.call(CALL_SCORES, [1234 & 0xFF, 1234 >> 8, 6] + health)
+    hud_as_expected(health, 1234, "scores")
+    for tick in range(1, 4):
+        send(True, 1, 0x40)
+        hud_as_expected(health, 1234 + tick, f"tick {tick}")
+    health[1] = 0
+    cycles = host.call(CALL_SCORES, [1237 & 0xFF, 1237 >> 8, 6] + health)
+    hud_as_expected(health, 1237, "a tank out")
+    print(f"     scores with a bar and an x to draw: {cycles} cycles")
+    host.call(CALL_SCORES, [0x0F, 0x27, 6] + health)       # 9999, then on to 10000: the digits widen
+    send(True, 1, 0x40)
+    hud_as_expected(health, 10000, "the clock to 10000")
     print(f"{'FAIL' if failures else 'ok'}: {failures} failures")
     return 1 if failures else 0
 

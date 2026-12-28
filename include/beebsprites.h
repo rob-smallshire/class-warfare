@@ -113,6 +113,12 @@ int bs_fire(const struct bs_shot *shots, int count);
  * screen to begin with. 0, or a negative code. */
 int bs_area(int left, int top, int right, int bottom);
 
+/* The scores, drawn by the host at the right of the screen and kept there: each tank's health, 0 to 100, as a bar
+ * 48 pixels long in its ink in text row 5 + 4 * tank, columns 34 to 39, with an x in column 39 of the row above once
+ * it is 0; and the tick, in row 30, columns 33 to 38, which the host counts on by one at each bs_target call with
+ * BS_TICK. Only what changed is drawn. 0, or a negative code. */
+int bs_scores(unsigned tick, const int *health, int count);
+
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);
 

@@ -188,11 +188,19 @@ ORG &8000
     JMP set_rate            \ +21
     JMP fire                \ +24
     JMP area                \ +27
-    EQUW line_lo, line_hi   \ +30
-    EQUB SPRITES            \ +34
+    JMP scores              \ +30
+    EQUW line_lo, line_hi   \ +33
+    EQUB SPRITES            \ +37
 
 \ init: the timer, the tanks' colours, and forget.
 .init
+    LDA #0
+    STA hud_on
+    LDX #5
+.init_digits
+    STA hud_digits, X
+    DEX
+    BPL init_digits
     LDA USER_VIA_ACR        \ ACR bit 5 clear: timer 2 counts clock cycles, one-shot
     AND #&DF
     STA USER_VIA_ACR
@@ -207,6 +215,7 @@ ORG &8000
     STA late, X
     LDA #&FF
     STA sprite_xor, X
+    STA hud_health, X
     DEX
     BPL init_loop
     LDX #OBJECTS - 1
@@ -633,6 +642,10 @@ ORG &8000
 
 \ measure_tick: the fields since the last tick, into last_interval and the prediction.
 .measure_tick
+    LDA hud_on              \ the clock on, by a tick
+    BEQ measure_tick_timed
+    JSR hud_tick
+.measure_tick_timed
     PHP
     SEI
     LDA fields
@@ -2056,6 +2069,11 @@ ASSERT code_end <= TILES
 .busy               SKIP 1
 .ticks_seen         SKIP 1
 .last_tick          SKIP 2
+.hud_on             SKIP 1          \ the scores are shown: scores has been called
+.hud_bcd            SKIP 3          \ the tick, 6 decimal digits, the lowest two in the first byte
+.hud_digits         SKIP 6          \ each digit as drawn, most significant first: its character, or 0 if none
+.hud_health         SKIP SPRITES    \ each tank's health as drawn, or &FF if none
+.hud_count          SKIP 1          \ scores: the number of tanks
 .status_start                       \ in the order status sends them
 .fields             SKIP 2
 .skipped            SKIP 1
@@ -2066,6 +2084,12 @@ ASSERT code_end <= TILES
 .field_longest      SKIP 1          \ and the longest
 .deferred           SKIP 1          \ redraws left to the next field, for want of time
 .status_end
+\ The pixels of a health bar 48 pixels long for health 0 to 100, and those of a byte for 0 to 4 pixels from the left
+.bar_pixels
+FOR h, 0, 100
+    EQUB (h * 48 + 99) DIV 100
+NEXT
+.bar_byte           EQUB &00, &88, &CC, &EE, &FF
 .data_end
 ASSERT data_end <= TILES
 
@@ -2607,6 +2631,319 @@ ORG &A000
     LDA #0
     STA b_drawn - SPRITES, X
     DEC bullets_drawn
+    RTS
+
+\ The scores, at the right of the screen: a health bar for each tank in text row 5 + 4 * tank, columns 34 to 39, in
+\ its ink, with an x in column 39 of the row above, after its name, once it is out; and the tick, in row 30, columns
+\ 33 to 38. The 32016 draws the rest, the names and the title, once. Only what changed is drawn.
+\
+\ These run in calls, with the zero page from &78 to &80 and &83 and &84: measure_tick, for the clock, runs in the
+\ middle of targets, which keeps count and flags, &81 and &82, and sets the rest afresh after.
+hud_p = &78                 \ two bytes: the screen address
+hud_glyph = &7A             \ two bytes: the character's 8 rows, in the MOS's font
+hud_colour = &7C            \ the ink, in every pixel of a byte
+hud_col = &7D               \ the text column
+hud_i = &7E                 \ the tank, or the digit
+hud_n = &7F                 \ a bar's pixels, or whether a digit has been shown
+hud_line = &80              \ the screen line of the text row
+hud_tmp = &83
+hud_x = &84
+
+\ scores: +5 and +6 the tick, +7 the number of tanks, then each one's health, 0 to 100, 0 for out.
+.scores
+    LDA #1
+    STA hud_on
+    LDY #5
+    LDA (block), Y
+    STA hud_glyph
+    INY
+    LDA (block), Y
+    STA hud_glyph + 1
+    PHP                     \ the tick into decimal: decimal mode, with no interrupt to meet it
+    SEI
+    SED
+    LDA #0
+    STA hud_bcd
+    STA hud_bcd + 1
+    STA hud_bcd + 2
+    LDX #16
+.scores_bcd
+    ASL hud_glyph
+    ROL hud_glyph + 1
+    LDA hud_bcd
+    ADC hud_bcd
+    STA hud_bcd
+    LDA hud_bcd + 1
+    ADC hud_bcd + 1
+    STA hud_bcd + 1
+    LDA hud_bcd + 2
+    ADC hud_bcd + 2
+    STA hud_bcd + 2
+    DEX
+    BNE scores_bcd
+    CLD
+    PLP
+    JSR hud_clock
+    LDY #7
+    LDA (block), Y
+    STA hud_tmp
+    LDX #0
+.scores_next
+    CPX hud_tmp
+    BCS scores_done
+    CPX #SPRITES
+    BCS scores_done
+    TXA
+    CLC
+    ADC #8
+    TAY
+    LDA (block), Y
+    CMP hud_health, X
+    BEQ scores_same
+    STA hud_health, X
+    STX hud_i
+    LDY hud_tmp             \ hud_bar uses hud_tmp
+    STY hud_count
+    JSR hud_bar
+    LDA hud_count
+    STA hud_tmp
+    LDX hud_i
+.scores_same
+    INX
+    JMP scores_next
+.scores_done
+    RTS
+
+\ hud_tick: the clock on by a tick.
+.hud_tick
+    PHP
+    SEI
+    SED
+    CLC
+    LDA hud_bcd
+    ADC #1
+    STA hud_bcd
+    LDA hud_bcd + 1
+    ADC #0
+    STA hud_bcd + 1
+    LDA hud_bcd + 2
+    ADC #0
+    STA hud_bcd + 2
+    CLD
+    PLP
+    \ and on into hud_clock
+
+\ hud_clock: the clock's digits that changed, blank before the first that isn't 0.
+.hud_clock
+    LDA #&FF
+    STA hud_colour
+    LDA #0
+    STA hud_n
+    LDX #0
+.hud_clock_digit
+    TXA                     \ the byte: 2 - X / 2
+    LSR A
+    EOR #&FF
+    CLC
+    ADC #3
+    TAY
+    LDA hud_bcd, Y
+    STA hud_tmp
+    TXA
+    AND #1
+    BNE hud_clock_low
+    LDA hud_tmp
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    JMP hud_clock_value
+.hud_clock_low
+    LDA hud_tmp
+    AND #&0F
+.hud_clock_value
+    BNE hud_clock_shown
+    CPX #5                  \ the last is shown, 0 or not
+    BEQ hud_clock_shown
+    LDY hud_n
+    BNE hud_clock_shown
+    LDA #32                 \ a space
+    BNE hud_clock_char
+.hud_clock_shown
+    LDY #1
+    STY hud_n
+    ORA #48                 \ "0" on
+.hud_clock_char
+    CMP hud_digits, X
+    BEQ hud_clock_next
+    STA hud_digits, X
+    PHA
+    TXA
+    CLC
+    ADC #33
+    STA hud_col
+    PLA
+    STX hud_i
+    LDY #30
+    JSR hud_char
+    LDX hud_i
+.hud_clock_next
+    INX
+    CPX #6
+    BNE hud_clock_digit
+    RTS
+
+\ hud_char: character A, 32 to 126, at text column hud_col of row Y, in hud_colour on black. X not kept.
+.hud_char
+    SEC
+    SBC #32
+    STA hud_glyph           \ &C000 + 8 * (A - 32): the MOS's font
+    LDA #0
+    ASL hud_glyph
+    ROL A
+    ASL hud_glyph
+    ROL A
+    ASL hud_glyph
+    ROL A
+    ORA #&C0
+    STA hud_glyph + 1
+    TYA
+    ASL A
+    ASL A
+    ASL A
+    STA hud_line
+    LDX #0
+.hud_char_line
+    TXA
+    CLC
+    ADC hud_line
+    TAY
+    LDA line_lo, Y
+    STA hud_p
+    LDA line_hi, Y
+    STA hud_p + 1
+    LDA hud_col             \ + 16 * the column
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    PHA
+    LDA hud_col
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    CLC
+    ADC hud_p
+    STA hud_p
+    PLA
+    ADC hud_p + 1
+    STA hud_p + 1
+    TXA
+    TAY
+    LDA (hud_glyph), Y      \ the row: its left 4 pixels to the first byte, its right 4 to the second
+    STA hud_x
+    AND #&F0
+    STA hud_tmp
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA hud_tmp
+    AND hud_colour
+    LDY #0
+    STA (hud_p), Y
+    LDA hud_x
+    AND #&0F
+    STA hud_tmp
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA hud_tmp
+    AND hud_colour
+    LDY #8
+    STA (hud_p), Y
+    INX
+    CPX #8
+    BNE hud_char_line
+    RTS
+
+\ hud_bar: tank hud_i's bar, for health A; and its x if that is 0.
+.hud_bar
+    TAY
+    LDA bar_pixels, Y
+    STA hud_n
+    LDX hud_i
+    LDA sprite_contrast, X
+    EOR sprite_xor, X
+    STA hud_colour
+    TXA                     \ the line of its row, 5 + 4 * tank
+    ASL A
+    ASL A
+    CLC
+    ADC #5
+    ASL A
+    ASL A
+    ASL A
+    STA hud_line
+    LDX #1                  \ lines 1 to 5 of the row
+.hud_bar_line
+    TXA
+    CLC
+    ADC hud_line
+    TAY
+    LDA line_lo, Y          \ column 34: + 34 * 16
+    CLC
+    ADC #LO(34 * 16)
+    STA hud_p
+    LDA line_hi, Y
+    ADC #HI(34 * 16)
+    STA hud_p + 1
+    LDA hud_n
+    STA hud_tmp
+    LDY #0
+.hud_bar_byte
+    LDA hud_tmp             \ this byte's pixels: up to 4 of those left
+    CMP #5
+    BCC hud_bar_few
+    LDA #4
+.hud_bar_few
+    STA hud_x
+    LDA hud_tmp
+    SEC
+    SBC hud_x
+    STA hud_tmp
+    TXA
+    PHA
+    LDX hud_x
+    LDA bar_byte, X
+    AND hud_colour
+    STA (hud_p), Y
+    PLA
+    TAX
+    TYA
+    CLC
+    ADC #8
+    TAY
+    CPY #12 * 8
+    BNE hud_bar_byte
+    INX
+    CPX #6
+    BNE hud_bar_line
+    LDA hud_n
+    BNE hud_bar_done
+    LDA hud_i               \ out: an x after its name
+    ASL A
+    ASL A
+    CLC
+    ADC #4
+    TAY
+    LDA #39
+    STA hud_col
+    LDA #120                \ "x"
+    JMP hud_char
+.hud_bar_done
     RTS
 .high_end
 ASSERT high_end <= &B000

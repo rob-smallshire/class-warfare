@@ -19,7 +19,8 @@
 #define CALL_RATE (CODE + 21)
 #define CALL_FIRE (CODE + 24)
 #define CALL_AREA (CODE + 27)
-#define TABLES 30           /* where in the code the line tables' addresses are */
+#define CALL_SCORES (CODE + 30)
+#define TABLES 33           /* where in the code the line tables' addresses are */
 #define FIRE_ENTRIES 15
 
 #define TARGET_ENTRIES 20   /* the most entries a targets call carries */
@@ -256,6 +257,24 @@ int bs_area(int left, int top, int right, int bottom) {
         p[i * 2 + 1] = (edge[i] >> 8) & 0xff;
     }
     return bh_call_bank(BH_BANK_PRIVATE, CALL_AREA, p, 8, 0);
+}
+
+int bs_scores(unsigned tick, const int *health, int count) {
+    unsigned char p[3 + BS_SPRITES];
+    int i;
+    if (count < 0 || count > BS_SPRITES) {
+        return BS_ERANGE;
+    }
+    p[0] = tick & 0xff;
+    p[1] = (tick >> 8) & 0xff;
+    p[2] = count;
+    for (i = 0; i < count; i++) {
+        if (health[i] < 0 || health[i] > 100) {
+            return BS_ERANGE;
+        }
+        p[3 + i] = health[i];
+    }
+    return bh_call_bank(BH_BANK_PRIVATE, CALL_SCORES, p, 3 + count, 0);
 }
 
 int bs_rate(int fields) {

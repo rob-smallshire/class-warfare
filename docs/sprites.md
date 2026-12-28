@@ -10,6 +10,10 @@ each should be next and which way its hull and turret should face. Four parts:
 | `include/beebsprites.h`, `src/beebsprites.c` | the 32016 | the C library: puts the 6502 code and the shapes in the host and sends it tanks, moves and shots, through panos-beeb-host |
 | `cmodules/sprites` | the 32016 | the `sprites` module for MicroPython, on the C library |
 
+The host draws the scores too: each tank's health bar, an x once it is out, and the tick, which it counts on by one
+at each tick's moves. The 32016 sends the health only when it changes, through `bs_scores`, and draws the title, names
+and icons once, with VDU codes; nothing goes through the MOS's VDU drivers while the battle runs.
+
 The engine, `cmodules/cwengine`, calls the C library itself each tick, which is quicker than going through Python;
 `classwar.py` uses the `sprites` module to set things up.
 

@@ -63,8 +63,7 @@ ICONS = (
     (0, 0, 1, 1, 61, 61, 57, 59, 0, 0, 128, 128, 188, 188, 156, 220,
      59, 59, 59, 56, 63, 0, 0, 0, 220, 220, 220, 28, 252, 0, 0, 0),
 )
-ICON_CODE = 224                 # the characters for the scores, made once the walls' are on the screen: the icons,
-BAR_CODE = 232                  # 4 a design, then the health bar's whole 8 pixels and its left 4
+ICON_CODE = 224                 # the icons' characters, 4 a design, made once the walls' are on the screen
 
 
 def colours(index):
@@ -187,6 +186,7 @@ class Game:
         if self.screen:
             self.screen.start()
         self.times = [0, 0, 0]      # centiseconds thinking, moving, and showing, when timing
+        self.ticks = []
         state = cwengine.state
         while self.tick < ticks and cwengine.alive() > 1:
             if not self.round:
@@ -201,14 +201,13 @@ class Game:
             t2 = centiseconds() if timing else 0
             self.tick += 1
             if self.screen:
-                cwengine.show()
-                if self.tick % 16 == 0:
-                    self.screen.draw_scores(self.tick)
+                cwengine.show()             # and the host shows the tick, and health as it changes
             if timing:
                 t3 = centiseconds()
                 self.times[0] += t1 - t0
                 self.times[1] += t2 - t1
                 self.times[2] += t3 - t2
+                self.ticks.append((t3 - t0, self.tick, t1 - t0, t3 - t2))     # each tick's length
         if self.screen:
             self.screen.finish()
         return self.result()
@@ -225,7 +224,6 @@ class Screen:
 
     def __init__(self, game):
         self.game = game
-        self.scores = None
         self.mode = None
         self.status = None
 
@@ -244,7 +242,6 @@ class Screen:
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         sprites.start()
         cwengine.display(True)
-        self.draw_scores(0)
 
     def draw_arena(self):
         # As in Don't Dither!: each wall cell is a character, drawn with a rim along each side that has no wall
@@ -295,11 +292,11 @@ class Screen:
         for design, icon in enumerate(ICONS):
             for i in range(4):
                 out += [23, ICON_CODE + design * 4 + i] + list(icon[i * 8:i * 8 + 8])
-        out += [23, BAR_CODE, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 23, BAR_CODE + 1, 0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0, 0]
         beeb.vdu(*out)
 
     def draw_title(self):
-        # The title, and each robot's tank, as it looks facing north, by where its health will be
+        # The title, and each robot's name, and its tank as it looks facing north, by where the host will draw its
+        # health (see the host's scores in host/sprites.asm), once: the host draws what changes
         out = [17, WALL_COLOUR]
         for row, text in ((1, " CLASS"), (2, "WARFARE")):
             out += [31, 32, row] + [ord(ch) for ch in text]
@@ -307,28 +304,12 @@ class Screen:
             design, ink, contrast = colours(body.index)
             code = ICON_CODE + design * 4
             row = 4 + body.index * 4
-            out += [17, ink, 31, 32, row + 1, code, code + 1, 31, 32, row + 2, code + 2, code + 3]
-        beeb.vdu(*out)
-
-    def draw_scores(self, tick):
-        scores = [cwengine.state(body.index)[:2] for body in self.game.bodies]
-        out = [17, WALL_COLOUR, 31, 32, 30] + [ord(ch) for ch in "%7d" % tick]
-        if scores != self.scores:
-            self.scores = scores
-            for body in self.game.bodies:
-                ink = colours(body.index)[1]
-                alive, health = scores[body.index]
-                row = 4 + body.index * 4
-                name = body.name if alive else body.name[:7] + "x"
-                out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-8s" % name[:8]]
-                halves = (health * 12 + 99) // 100        # 6 characters beside the tank
-                bar = [BAR_CODE] * (halves // 2) + [BAR_CODE + 1] * (halves % 2)
-                out += [31, 34, row + 1] + bar + [32] * (6 - len(bar))
+            out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-7s" % body.name[:7]]   # the host puts an x in the 8th
+            out += [31, 32, row + 1, code, code + 1, 31, 32, row + 2, code + 2, code + 3]
         beeb.vdu(*out)
 
     def finish(self):
         # The winner, if any, under the scores; then, after a few seconds, the screen as it was, for the results
-        self.draw_scores(self.game.tick)
         cwengine.display(False)
         self.status = sprites.status()
         sprites.stop()
@@ -393,6 +374,10 @@ def main(args):
     if timing:
         print("cs: robots loaded %d, game made %d, battle %d: thinking %d, moving %d, showing %d" % (
             loaded - started, begun - loaded, ended - begun, game.times[0], game.times[1], game.times[2]))
+        lengths = sorted(t[0] for t in game.ticks)
+        if lengths:
+            print("tick cs: median %d, longest %d" % (lengths[len(lengths) // 2], lengths[-1]))
+            print("longest (cs, tick, thinking, showing):", sorted(game.ticks, reverse=True)[:8])
         if game.screen and game.screen.status:
             status = game.screen.status
             print("host: %d fields, %d late, %d redraws deferred, longest field %d units of 256 us" % (
