@@ -1,35 +1,31 @@
-/* Class Warfare's sprites: the 32016's side, on panos-beeb-host's library. See include/beebsprites.h, and host/sprites.asm for the host's. */
+/* Class Warfare's tanks: the 32016's side, on panos-beeb-host's library. See include/beebsprites.h, and host/sprites.asm
+ * for the host's. */
 
 #include <stdlib.h>
 #include <string.h>
 
 #include "beebsprites.h"
 #include "sprites_code.h"
+#include "tank_shapes.h"
 
 #define CODE SPRITES_CODE_BASE
 #define CALL_INIT (CODE + 0)
-#define CALL_UPDATE (CODE + 3)
-#define CALL_COLOURS (CODE + 6)
-#define CALL_FORGET (CODE + 9)
-#define CALL_CHECKSUM (CODE + 12)
-#define CALL_TARGETS (CODE + 15)
-#define CALL_FIELD (CODE + 18)     /* called at each vertical sync */
-#define CALL_STATUS (CODE + 21)
-#define CALL_RATE (CODE + 24)
-#define CALL_FIRE (CODE + 27)
-#define CALL_AREA (CODE + 30)
-#define TABLES 33           /* where in the code the tables' addresses are */
+#define CALL_TANK (CODE + 3)
+#define CALL_FORGET (CODE + 6)
+#define CALL_CHECKSUM (CODE + 9)
+#define CALL_TARGETS (CODE + 12)
+#define CALL_FIELD (CODE + 15)     /* called at each vertical sync */
+#define CALL_STATUS (CODE + 18)
+#define CALL_RATE (CODE + 21)
+#define CALL_FIRE (CODE + 24)
+#define CALL_AREA (CODE + 27)
+#define TABLES 30           /* where in the code the line tables' addresses are */
 #define FIRE_ENTRIES 15
 
-#define TARGET_ENTRIES 24   /* the most entries a targets call carries */
+#define TARGET_ENTRIES 20   /* the most entries a targets call carries */
+#define TARGET_BYTES 6
 #define TARGETS_TICK 0x80
 #define TARGETS_BULLETS 0x40
-
-#define FRAME_BYTES 96      /* the mask plane, then the select plane, 12 lines of 4 bytes each */
-#define FRAMES_ADDRESS 0x8000
-#define UPDATE_ENTRIES 30   /* the most entries an update call carries */
-#define UPDATE_WAIT 0x80
-#define UPDATE_RACE 0x40
 
 #define SCREEN_START 0x0350 /* the MOS's VDU variable: the screen's top left */
 #define SCREEN_LOW 0x3000   /* MODE 1's screen, &3000-&7FFF */
@@ -37,11 +33,7 @@
 
 static int open_now;
 static int started;
-static unsigned line_lo_address, line_hi_address, frame_lo_address, frame_hi_address;
-
-/* What is drawn, as far as the library knows, for sorting updates */
-static int drawn[BS_SPRITES];
-static int drawn_y[BS_SPRITES];
+static unsigned line_lo_address, line_hi_address;
 
 static const unsigned char colour_bytes[4] = { 0x00, 0x0f, 0xf0, 0xff };
 
@@ -66,9 +58,10 @@ int bs_open(void) {
     }
     line_lo_address = table(TABLES);
     line_hi_address = table(TABLES + 2);
-    frame_lo_address = table(TABLES + 4);
-    frame_hi_address = table(TABLES + 6);
     status = bh_write_bank(BH_BANK_PRIVATE, CODE, sprites_code, SPRITES_CODE_LENGTH);
+    if (status == 0) {
+        status = bh_write(TANK_SHAPES_BASE, tank_shapes, TANK_SHAPES_LENGTH);
+    }
     if (status == 0) {
         status = bh_call_bank(BH_BANK_PRIVATE, CALL_INIT, none, 0, 0);
     }
@@ -105,133 +98,20 @@ int bs_screen(void) {
 
 int bs_forget(void) {
     unsigned char none[1];
-    memset(drawn, 0, sizeof drawn);
     return bh_call_bank(BH_BANK_PRIVATE, CALL_FORGET, none, 0, 0);
 }
 
-int bs_picture(int picture, const char *const rows[BS_SIZE]) {
-    unsigned char frame[FRAME_BYTES];
-    unsigned char address[2];
-    int shift, row, column, pixel, frame_number, status;
-    unsigned bit, at;
-    char c;
-
-    if (picture < 0 || picture >= BS_PICTURES) {
+int bs_tank(int tank, int design, int ink, int contrast) {
+    unsigned char p[4];
+    if (tank < 0 || tank >= BS_SPRITES || design < 0 || design >= BS_DESIGNS || ink < 0 || ink > 3 || contrast < 0
+        || contrast > 3) {
         return BS_ERANGE;
     }
-    for (shift = 0; shift < 4; shift++) {
-        memset(frame, 0, sizeof frame);
-        for (row = 0; row < BS_SIZE; row++) {
-            for (column = 0; column < BS_SIZE; column++) {
-                c = rows[row][column];
-                if (c != 'p' && c != 'o') {
-                    continue;
-                }
-                pixel = column + shift;
-                bit = 0x88 >> (pixel & 3);      /* MODE 1: a pixel's two bits are 4 apart */
-                at = row * 4 + (pixel >> 2);
-                frame[at] |= bit;
-                if (c == 'p') {
-                    frame[FRAME_BYTES / 2 + at] |= bit;
-                }
-            }
-        }
-        frame_number = picture * 4 + shift;
-        at = FRAMES_ADDRESS + frame_number * FRAME_BYTES;
-        status = bh_write_bank(BH_BANK_PRIVATE, at, frame, sizeof frame);
-        if (status == 0) {
-            address[0] = at & 0xff;
-            address[1] = at >> 8;
-            status = bh_write_bank(BH_BANK_PRIVATE, frame_lo_address + frame_number, address, 1);
-        }
-        if (status == 0) {
-            status = bh_write_bank(BH_BANK_PRIVATE, frame_hi_address + frame_number, address + 1, 1);
-        }
-        if (status < 0) {
-            return status;
-        }
-    }
-    return 0;
-}
-
-void bs_turn(char *const turned[BS_SIZE], const char *const rows[BS_SIZE]) {
-    int row, column;
-    for (row = 0; row < BS_SIZE; row++) {
-        for (column = 0; column < BS_SIZE; column++) {
-            turned[row][column] = rows[column][BS_SIZE - 1 - row];
-        }
-    }
-}
-
-int bs_colours(int sprite, int ink, int contrast) {
-    unsigned char p[3];
-    if (sprite < 0 || sprite >= BS_SPRITES || ink < 0 || ink > 3 || contrast < 0 || contrast > 3) {
-        return BS_ERANGE;
-    }
-    p[0] = sprite;
-    p[1] = colour_bytes[ink];
-    p[2] = colour_bytes[contrast];
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_COLOURS, p, 3, 0);
-}
-
-/* The lowest line a move's redraw reaches, old or new: the order to redraw in */
-static int lowest(const struct bs_move *move) {
-    int y = move->hidden ? 0 : move->y;
-    if (drawn[move->sprite] && drawn_y[move->sprite] > y) {
-        y = drawn_y[move->sprite];
-    }
-    return y;
-}
-
-int bs_update(const struct bs_move *moves, int count, int flags) {
-    const struct bs_move *order[BS_SPRITES];
-    const struct bs_move *move;
-    unsigned char p[1 + UPDATE_ENTRIES * 4];
-    int i, j, n, key, first, status;
-
-    if (count < 0 || count > BS_SPRITES) {
-        return BS_ERANGE;
-    }
-    for (i = 0; i < count; i++) {
-        move = &moves[i];
-        if (move->sprite < 0 || move->sprite >= BS_SPRITES || move->picture < 0 || move->picture >= BS_PICTURES
-            || (!move->hidden && (move->x < 0 || move->x > BS_MAX_X || move->y < 0 || move->y > BS_MAX_Y))) {
-            return BS_ERANGE;
-        }
-        /* Insertion sort, by the lowest line reached */
-        key = lowest(move);
-        for (j = i; j > 0 && lowest(order[j - 1]) > key; j--) {
-            order[j] = order[j - 1];
-        }
-        order[j] = move;
-    }
-    first = 1;
-    for (i = 0; i < count || first; i += n) {
-        n = count - i < UPDATE_ENTRIES ? count - i : UPDATE_ENTRIES;
-        p[0] = n | ((flags & BS_SYNC) ? UPDATE_RACE | (first ? UPDATE_WAIT : 0) : 0);
-        for (j = 0; j < n; j++) {
-            move = order[i + j];
-            p[1 + j * 4] = move->sprite | (move->hidden ? 0x40 : 0) | (move->x & 0x100 ? 0x80 : 0);
-            p[2 + j * 4] = move->x & 0xff;
-            p[3 + j * 4] = move->hidden ? drawn_y[move->sprite] : move->y;    /* keeps the region to what's drawn */
-            p[4 + j * 4] = move->picture * 4 + (move->x & 3);
-        }
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_UPDATE, p, 1 + n * 4, 0);
-        if (status < 0) {
-            return status;
-        }
-        for (j = 0; j < n; j++) {
-            move = order[i + j];
-            if (move->hidden) {
-                drawn[move->sprite] = 0;
-            } else {
-                drawn[move->sprite] = 1;
-                drawn_y[move->sprite] = move->y;
-            }
-        }
-        first = 0;
-    }
-    return 0;
+    p[0] = tank;
+    p[1] = design;
+    p[2] = colour_bytes[ink];
+    p[3] = colour_bytes[contrast];
+    return bh_call_bank(BH_BANK_PRIVATE, CALL_TANK, p, 4, 0);
 }
 
 long bs_checksum(unsigned first, unsigned end) {
@@ -274,16 +154,20 @@ void bs_stop(void) {
     bh_vsync_stop();
 }
 
-/* Send targets for sprites, or for bullets */
+/* Send targets for tanks, or for bullets */
 static int send_targets(const struct bs_target *targets, int count, int flags, int bullets) {
     const struct bs_target *target;
-    unsigned char p[1 + TARGET_ENTRIES * 5];
+    unsigned char p[1 + TARGET_ENTRIES * TARGET_BYTES];
+    unsigned char *entry;
     int i, j, n, status, first;
 
     for (i = 0; i < count; i++) {
         target = &targets[i];
-        if (target->sprite < 0 || target->sprite >= (bullets ? BS_BULLETS : BS_SPRITES) || target->picture < 0
-            || target->picture >= (bullets ? 4 : BS_PICTURES) || target->fields < 0 || target->fields > 255
+        if (target->sprite < 0 || target->sprite >= (bullets ? BS_BULLETS : BS_SPRITES) || target->fields < 0
+            || target->fields > 255
+            || (bullets ? target->colour < 0 || target->colour > 3
+                        : target->hull < 0 || target->hull >= BS_ANGLES || target->turret < 0
+                          || target->turret >= BS_ANGLES)
             || (!target->hidden && (target->x < 0 || target->x > (bullets ? BS_BULLET_MAX_X : BS_MAX_X)
                                     || target->y < 0 || target->y > (bullets ? BS_BULLET_MAX_Y : BS_MAX_Y)))) {
             return BS_ERANGE;
@@ -295,14 +179,16 @@ static int send_targets(const struct bs_target *targets, int count, int flags, i
         p[0] = n | ((flags & BS_TICK) && first ? TARGETS_TICK : 0) | (bullets ? TARGETS_BULLETS : 0);
         for (j = 0; j < n; j++) {
             target = &targets[i + j];
-            p[1 + j * 5] = target->sprite | (target->x & 0x100 ? 0x80 : 0) | (target->hidden ? 0x40 : 0)
+            entry = p + 1 + j * TARGET_BYTES;
+            entry[0] = target->sprite | (target->x & 0x100 ? 0x80 : 0) | (target->hidden ? 0x40 : 0)
                 | (target->jump ? 0x20 : 0);
-            p[2 + j * 5] = target->x & 0xff;
-            p[3 + j * 5] = target->y;
-            p[4 + j * 5] = target->picture | (target->vanish ? 0x80 : 0);
-            p[5 + j * 5] = target->fields;
+            entry[1] = target->x & 0xff;
+            entry[2] = target->y;
+            entry[3] = (bullets ? target->colour : target->hull) | (target->vanish ? 0x80 : 0);
+            entry[4] = bullets ? 0 : target->turret;
+            entry[5] = target->fields;
         }
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_TARGETS, p, 1 + n * 5, 0);
+        status = bh_call_bank(BH_BANK_PRIVATE, CALL_TARGETS, p, 1 + n * TARGET_BYTES, 0);
         if (status < 0) {
             return status;
         }

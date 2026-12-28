@@ -1,45 +1,70 @@
 # Sprites
 
-The game's sprites are drawn by the BBC Micro itself, a B+, so that the 32016 only says, a few times a second, where
-each should be next. Three layers:
+The game's tanks are drawn by the BBC Micro itself, a B+, so that the 32016 only says, a few times a second, where
+each should be next and which way its hull and turret should face. Four parts:
 
 | | Runs on | |
 |---|---|---|
-| `host/sprites.asm` | the B+'s 6502, in its private RAM at &8000-&AFFF | draws 12 by 12 pixel sprites, and bullets of 2 by 2, on the shadow MODE 1 screen, with the screen saved under each; at each vertical sync, through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host)'s `bh_vsync_start`, moves each towards the place it was last given, so that the display runs at 25 frames a second however seldom the 32016 sends |
-| `include/beebsprites.h`, `src/beebsprites.c` | the 32016 | the C library: puts the 6502 code in the host and sends it pictures, moves and shots, through panos-beeb-host |
+| `tools/tank-shapes.py` | the build machine | the tanks' designs, as polygons and circles, painted at 17 angles a quarter turn for the hull and the turret apart, and the tables that spread them into MODE 1's bytes: written as `src/tank_shapes.c` |
+| `host/sprites.asm` | the B+'s 6502, in its private RAM at &8000-&AFFF | draws up to six tanks of 16 by 16 pixels, and bullets of 2 by 2, on the shadow MODE 1 screen, with the screen saved under each; at each vertical sync, through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host)'s `bh_vsync_start`, moves each towards the place it was last given, turning hull and turret the short way round, so that the display runs at 25 frames a second however seldom the 32016 sends |
+| `include/beebsprites.h`, `src/beebsprites.c` | the 32016 | the C library: puts the 6502 code and the shapes in the host and sends it tanks, moves and shots, through panos-beeb-host |
 | `cmodules/sprites` | the 32016 | the `sprites` module for MicroPython, on the C library |
 
 The engine, `cmodules/cwengine`, calls the C library itself each tick, which is quicker than going through Python;
 `classwar.py` uses the `sprites` module to set things up.
+
+## How a tank is drawn
+
+A design is a hull and a turret, each a few polygons and circles in ink, the turret's ringed in a contrast colour
+(black in the game) so that it stands out from the hull. `tools/tank-shapes.py` paints each at 17 angles, 0 to 16
+64ths of a turn, one bit a pixel; the host gets the other 47 by flipping those across and down. The pictures and
+tables, about 5.6 KB, go in the host's main memory at &3000, free while the shadow screen is shown; code in the
+private RAM below &A000 sees them there, and code at &A000-&AFFF sees the shadow screen in their place.
+
+When a tank's angles, or its x modulo 4, change, the host composes its turret over its hull into a 16-line buffer and
+spreads that, through tables, into the tank's tile: a mask and a colour select for each of 5 byte columns of MODE 1.
+That happens before the field's drawing starts, so the part that races the beam is only putting back the screen
+under each moved tank and drawing it again from its tile: screen = screen EOR ((screen EOR colour) AND mask), where
+colour = contrast EOR ((contrast EOR ink) AND select). Bytes a tank doesn't touch are skipped.
+
+`tests/tanks_sim.py` runs the host code in a 6502 simulator, with the B+'s two memories, and checks every tank it
+draws against the Python painting, and that hiding them all puts the screen back exactly:
+
+    uv run --with py65 python tests/tanks_sim.py
+
+## Building
+
+After a change to the designs, make `src/tank_shapes.c` again (`--preview tanks.png` draws every angle of each):
+
+    python3 tools/tank-shapes.py
 
 The 6502 code is carried as C, in `src/sprites_code.c`, made by panos-beeb-host's assembler tool after any change
 to `host/sprites.asm`:
 
     uv run --project ~/Code/panos-beeb-host python ~/Code/panos-beeb-host/tools/assemble-host.py --project .
 
-and the tests, `tests/sprites.c` and `tests/glide.c`, run in emulation with its runner:
+and the test, `tests/glide.c`, runs in emulation with its runner:
 
     uv run --project ~/Code/panos-beeb-host python ~/Code/panos-beeb-host/tools/panos-run.py --project . \
-        tests/sprites.c tests/glide.c
+        tests/glide.c
 
 ## The sprites module
 
-It works only on a B+, in the shadow MODE 1 (`beeb.mode(129)`), and is built into MicroPython only for Panos.
+It works only on a B+, in the shadow MODE 1 (`beeb.mode(129)`), and is built into MicroPython only for Panos. Angles
+are 64ths of a turn, anticlockwise from east (0) through north (16).
 
 | Function | Does |
 |---|---|
-| `sprites.open()` | puts the drawing code in the host |
-| `sprites.picture(n, rows)` | picture `n`, 0 to 15, from 12 strings of 12 characters: `.` clear, `p` the sprite's ink, `o` its contrast |
-| `sprites.turn(rows)` | the picture turned a quarter anticlockwise |
-| `sprites.colours(sprite, ink, contrast)` | a sprite's two colours |
+| `sprites.open()` | puts the drawing code and the shapes in the host |
+| `sprites.tank(n, design, ink, contrast)` | tank `n`, 0 to 5: its design, 0 or 1, and its colours, 0 to 3 |
 | `sprites.start()`, `sprites.stop()` | the host moving and drawing them at each vertical sync, and not |
 | `sprites.rate(fields)` | a frame every 1, 2 (the default) or 3 fields |
-| `sprites.target(moves, tick=False)` | each move `(sprite, x, y, picture[, fields[, flags]])`: be there in that many fields, or in the number the host predicts from the gaps between ticks; flags `HIDDEN`, `JUMP`, `VANISH` |
-| `sprites.bullets(moves)` | the same for bullets, 0 to 23, with the colour as the picture |
+| `sprites.target(moves, tick=False)` | each move `(tank, x, y, hull, turret[, fields[, flags]])`, x and y the top left of its 16-pixel window: be there in that many fields, or in the number the host predicts from the gaps between ticks; flags `HIDDEN`, `JUMP`, `VANISH` |
+| `sprites.bullets(moves)` | for bullets, 0 to 23: each move `(bullet, x, y, colour[, fields[, flags]])` |
 | `sprites.fire(shots)` | each shot `(bullet, x, y, colour, dx, dy)`, in sixteenths of a pixel a field: it flies on by itself |
 | `sprites.area(left, top, right, bottom)` | where bullets may fly before they vanish |
 | `sprites.status()` | `(fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)` |
 | `sprites.screen()`, `sprites.forget()` | after the screen moves, or is cleared |
 
-At 25 frames a second the host has time for about 8 moving sprites and 24 fired bullets. `examples/sprites_demo.py`
-has eight robots circling and firing.
+At 25 frames a second the host has time for six tanks moving and turning, and 24 fired bullets.
+`examples/sprites_demo.py` has six tanks circling and firing.

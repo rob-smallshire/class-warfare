@@ -48,46 +48,16 @@ ARENAS = {
     ),
 }
 
-# The robot, facing east and north-east: 'p' its ink, 'o' its contrast. The other six ways are these turned.
-EAST = [
-    "............",
-    "pppppppppp..",
-    "p.p.p.p.pp..",
-    "pppppppppp..",
-    ".oooooooo...",
-    ".oopppoppppp",
-    ".oopppoppppp",
-    ".oooooooo...",
-    "pppppppppp..",
-    "p.p.p.p.pp..",
-    "pppppppppp..",
-    "............",
-]
-NORTH_EAST = [
-    "............",
-    ".....p...pp.",
-    "....pp..ppp.",
-    "...ppooppp..",
-    "..ppooppp...",
-    ".ppoopppo...",
-    "ppoooppoopp.",
-    "..oooooopp..",
-    "...oooopp...",
-    "....oopp....",
-    ".....pp.....",
-    ".....p......",
-]
-
 # The screen's colours: black, and three for the robots, the walls' rims in the third. Robot n has colour
-# 1 + n % 3 and design n // 3; its contrast colour, for now, black for the first design and the next colour for the
-# second.
+# 1 + n % 3 and design n // 3 (the designs are in tools/tank-shapes.py); every tank's contrast, the ring round its
+# turret and gun, is black.
 PALETTE = (0, 1, 3, 6)          # black, red, yellow, cyan
 WALL_COLOUR = 3
 
 
 def colours(index):
-    ink = 1 + index % 3
-    return ink, (0 if index < 3 else 1 + (index + 1) % 3)
+    """Robot INDEX's design, ink and contrast"""
+    return index // 3, 1 + index % 3, 0
 
 
 
@@ -174,7 +144,7 @@ class Game:
             south = y < size // 2
             heading = (0 if x < size // 2 else 128) if y == size // 2 else \
                 (224 if south else 32) if east else (160 if south else 96)
-            cwengine.add(x, y, heading, colours(index)[0])
+            cwengine.add(x, y, heading, colours(index)[1])
             robot = cls()
             robot._game = self
             robot.speed = 0
@@ -245,6 +215,7 @@ class Screen:
         self.game = game
         self.scores = None
         self.mode = None
+        self.status = None
 
     def start(self):
         self.mode = beeb.mode()
@@ -256,15 +227,8 @@ class Screen:
         self.draw_arena()
         self.draw_title()
         sprites.open()
-        east, north_east = EAST, NORTH_EAST
-        for facing in range(0, 8, 2):
-            sprites.picture(facing, east)
-            sprites.picture(facing + 1, north_east)
-            east = sprites.turn(east)
-            north_east = sprites.turn(north_east)
         for body in self.game.bodies:
-            ink, contrast = colours(body.index)
-            sprites.colours(body.index, ink, contrast)
+            sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         sprites.start()
         cwengine.display(True)
@@ -329,7 +293,7 @@ class Screen:
         if scores != self.scores:
             self.scores = scores
             for body in self.game.bodies:
-                ink = colours(body.index)[0]
+                ink = colours(body.index)[1]
                 alive, health = scores[body.index]
                 row = 5 + body.index * 4
                 name = body.name if alive else body.name[:7] + "x"
@@ -343,10 +307,11 @@ class Screen:
         # The winner, if any, under the scores; then, after a few seconds, the screen as it was, for the results
         self.draw_scores(self.game.tick)
         cwengine.display(False)
+        self.status = sprites.status()
         sprites.stop()
         winners = [body for body in self.game.bodies if cwengine.state(body.index)[0]]
         if len(winners) == 1:
-            out = [17, colours(winners[0].index)[0], 31, 32, 28] + [ord(ch) for ch in "%-8s" % winners[0].name[:8]]
+            out = [17, colours(winners[0].index)[1], 31, 32, 28] + [ord(ch) for ch in "%-8s" % winners[0].name[:8]]
             beeb.vdu(*out + [31, 32, 29] + [ord(ch) for ch in "    wins"])
         ended = centiseconds()
         while centiseconds() - ended < 500:
@@ -405,6 +370,10 @@ def main(args):
     if timing:
         print("cs: robots loaded %d, game made %d, battle %d: thinking %d, moving %d, showing %d" % (
             loaded - started, begun - loaded, ended - begun, game.times[0], game.times[1], game.times[2]))
+        if game.screen and game.screen.status:
+            status = game.screen.status
+            print("host: %d fields, %d late, %d redraws deferred, longest field %d units of 256 us" % (
+                status[0], status[2], status[7], status[6]))
     elif beeb:
         print("%d ticks a second" % (game.tick * 100 // max(1, ended - begun)))
     for body in ranked:

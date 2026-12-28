@@ -19,10 +19,11 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `classwar.py` | the game: the arenas, the robots' turns, the screen's furniture |
 | `cmodules/cwengine` | its engine, a MicroPython C module: the robots' bodies, the bullets, the senses, the moves sent to the host |
 | `cmodules/sprites` | the `sprites` module, for MicroPython on Panos |
-| `host/sprites.asm`, `include/`, `src/` | the sprites themselves: 6502 code drawing in the host, and the C library that drives it ([docs/sprites.md](docs/sprites.md)) |
-| `tests/` | tests of the sprites, run in emulation |
-| `examples/sprites_demo.py` | eight robots circling, with no game: the sprites alone |
+| `host/sprites.asm`, `include/`, `src/` | the tanks themselves: 6502 code drawing them in the host, and the C library that drives it ([docs/sprites.md](docs/sprites.md)) |
+| `tests/` | tests of the tanks: in emulation, and the host code in a 6502 simulator |
+| `examples/sprites_demo.py` | six tanks circling, with no game: the sprites alone |
 | `robots/` | four robots to fight: spinner, tracker, crawler, sniper |
+| `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
 | `tools/make-disc.py` | a hard disc to play on, in an emulated B+ with a 32016 second processor |
 

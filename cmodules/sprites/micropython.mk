@@ -8,7 +8,7 @@ SPRITES_MOD_DIRPATH := $(USERMOD_DIR)
 CLASSWAR_DIRPATH := $(abspath $(SPRITES_MOD_DIRPATH)/../..)
 BEEB_HOST_DIRPATH ?= $(abspath $(CLASSWAR_DIRPATH)/../panos-beeb-host)
 SRC_USERMOD_C += $(SPRITES_MOD_DIRPATH)/modsprites.c
-SRC_USERMOD_LIB_C += $(CLASSWAR_DIRPATH)/src/beebsprites.c $(CLASSWAR_DIRPATH)/src/sprites_code.c
+SRC_USERMOD_LIB_C += $(CLASSWAR_DIRPATH)/src/beebsprites.c $(CLASSWAR_DIRPATH)/src/sprites_code.c $(CLASSWAR_DIRPATH)/src/tank_shapes.c
 SRC_USERMOD_LIB_C += $(addprefix $(BEEB_HOST_DIRPATH)/src/,beebhost.c core_code.c survey_code.c vsync_code.c)
 CFLAGS_USERMOD += -I$(CLASSWAR_DIRPATH)/include -I$(CLASSWAR_DIRPATH)/src
 CFLAGS_USERMOD += -I$(BEEB_HOST_DIRPATH)/include -I$(BEEB_HOST_DIRPATH)/src -DMICROPY_PY_SPRITES=1

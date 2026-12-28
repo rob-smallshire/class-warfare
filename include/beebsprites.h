@@ -1,24 +1,24 @@
-/* Class Warfare's sprites: 12 by 12 pixel two-tone sprites, drawn by the host on the shadow MODE 1 screen of a B+.
+/* Class Warfare's tanks: up to six tanks, each a hull and a turret turning apart to any of 64 angles, and bullets,
+ * drawn by the host on the shadow MODE 1 screen of a B+.
  *
- * The drawing code runs in the B+'s private RAM, which is the only place, besides the MOS, whose code reaches the
- * shadow screen; the frames go there too. Put the host in MODE 129 (VDU 22,129) before bs_open, and call
- * bs_screen again after anything that moves the screen: a change of mode, or text scrolling the whole screen (a
- * text window, VDU 28, scrolls in software and leaves the rest alone).
+ * The drawing code runs in the B+'s private RAM, whose code at &A000-&AFFF is the only code, besides the MOS's, that
+ * reaches the shadow screen; the tanks' shapes (src/tank_shapes.c, made by tools/tank-shapes.py) go in the host's
+ * main memory at &3000, free while the shadow screen is shown. Put the host in MODE 129 (VDU 22,129) before bs_open,
+ * and call bs_screen again after anything that moves the screen: a change of mode, or text scrolling the whole
+ * screen (a text window, VDU 28, scrolls in software and leaves the rest alone). A change to a mode that isn't a
+ * shadow mode overwrites the shapes: call bs_open again after coming back.
  *
- * A picture is drawn as 12 strings of 12 characters: '.' clear, 'p' the sprite's ink, 'o' its contrast ink. Each
- * picture is kept as 4 frames, shifted 0 to 3 pixels, so that a sprite can be at any x. A sprite's x and y are of
- * its top left pixel, x from 0 to BS_MAX_X, and y, the screen line from the top, from 0 to BS_MAX_Y.
+ * A tank is drawn in a window of 16 by 16 pixels, turning about the window's middle; its x and y are the window's
+ * top left pixel, x from 0 to BS_MAX_X and y, the screen line from the top, from 0 to BS_MAX_Y. Its angles are in
+ * 64ths of a turn, anticlockwise from east (0) through north (16). bs_tank gives each its design, 0 or 1, and its
+ * colours: the ink it is drawn in, and the contrast that rings its turret.
  *
- * bs_update redraws the sprites it's given, each on its own: it puts back the screen under the sprite, then saves
- * the screen where it goes and draws it there. With BS_SYNC it first waits for the next vertical sync, then draws
- * each sprite when the video beam won't reach it meanwhile, so sprites never flicker. Sprites must not overlap.
- *
- * Or the host can move them on its own: after bs_start, each vertical sync it moves every sprite a step towards the
- * target bs_target last gave it, and redraws what changed, racing the beam as bs_update does. The 32016 then only
- * says where each sprite should be, and in how many fields, whenever it likes; the host's display goes on at 50
- * fields a second however slowly the 32016 sends. The host also counts the fields between ticks (bs_target calls
- * with BS_TICK) and predicts the next interval: a target given 0 fields takes that. Don't use bs_update while
- * started.
+ * After bs_start the host moves them on its own: each vertical sync it moves every tank a step towards the target
+ * bs_target last gave it, turning its hull and its turret the short way round, and redraws what changed, each when
+ * the video beam won't reach it meanwhile, so tanks never flicker. The 32016 then only says where each tank should
+ * be, and in how many fields, whenever it likes; the host's display goes on at 25 frames a second however slowly the
+ * 32016 sends. The host also counts the fields between ticks (bs_target calls with BS_TICK) and predicts the next
+ * interval: a target given 0 fields takes that.
  *
  * Functions that can fail return a negative BH_E... or BS_E... code. */
 
@@ -28,34 +28,27 @@
 #include "beebhost.h"
 
 #define BS_ENOPRIVATE -10   /* no private RAM: this isn't a B+ */
-#define BS_ERANGE -11       /* a sprite, picture, colour or place out of range */
+#define BS_ERANGE -11       /* a tank, bullet, design, angle, colour or place out of range */
 
-#define BS_SPRITES 16
-#define BS_PICTURES 16
-#define BS_SIZE 12
-#define BS_MAX_X 307
-#define BS_MAX_Y 244
+#define BS_SPRITES 6         /* the tanks */
+#define BS_DESIGNS 2
+#define BS_ANGLES 64
+#define BS_WINDOW 16
+#define BS_MAX_X 300
+#define BS_MAX_Y 240
 #define BS_BULLETS 24
 #define BS_BULLET_MAX_X 318   /* bullets are 2 by 2 pixels */
 #define BS_BULLET_MAX_Y 254
 
-#define BS_SYNC 1           /* bs_update: wait for vertical sync, and keep each redraw out of the beam's way */
-
-struct bs_move {
-    int sprite;             /* 0 to BS_SPRITES - 1 */
-    int x, y;
-    int picture;            /* 0 to BS_PICTURES - 1 */
-    int hidden;             /* not zero to take the sprite off the screen */
-};
-
 #define BS_TICK 1           /* bs_target: these targets begin a new tick of the simulation */
 
 struct bs_target {
-    int sprite;             /* 0 to BS_SPRITES - 1 */
-    int x, y;               /* where to be */
-    int picture;            /* 0 to BS_PICTURES - 1, from the start of the move */
+    int sprite;             /* the tank, 0 to BS_SPRITES - 1, or the bullet, 0 to BS_BULLETS - 1 */
+    int x, y;               /* where to be: the tank's window's top left, or the bullet's */
+    int hull, turret;       /* a tank's angles to turn to, 0 to 63 */
+    int colour;             /* a bullet's colour, 0 to 3 */
     int fields;             /* fields to get there in, 1 to 255; 0 for the number predicted */
-    int hidden;             /* not zero to take the sprite off the screen */
+    int hidden;             /* not zero to take it off the screen */
     int jump;               /* not zero to put it there at once */
     int vanish;             /* not zero to take it off the screen when it gets there */
 };
@@ -72,24 +65,16 @@ struct bs_status {
     long clock;             /* the host's clock, in centiseconds, at the moment of the counts (low 32 bits) */
 };
 
-/* Put the drawing code in the private RAM and set it up for the screen as it is now. 0, or a negative code. */
+/* Put the drawing code in the private RAM, and the shapes in main memory, and set up for the screen as it is now.
+ * 0, or a negative code. */
 int bs_open(void);
 
-/* Set up for the screen as it is now, and forget the sprites drawn: call after the screen has moved, or been
+/* Set up for the screen as it is now, and forget the tanks drawn: call after the screen has moved, or been
  * cleared. 0, or a negative code. */
 int bs_screen(void);
 
-/* Make PICTURE from ROWS, 12 strings of 12 of '.', 'p' and 'o'. 0, or a negative code. */
-int bs_picture(int picture, const char *const rows[BS_SIZE]);
-
-/* ROWS turned a quarter anticlockwise, into TURNED: 12 rows of at least 12 characters each. */
-void bs_turn(char *const turned[BS_SIZE], const char *const rows[BS_SIZE]);
-
-/* SPRITE's colours, 0 to 3: its ink, and its contrast ink. 0, or a negative code. */
-int bs_colours(int sprite, int ink, int contrast);
-
-/* Move, show or hide COUNT sprites, in one go. 0, or a negative code. */
-int bs_update(const struct bs_move *moves, int count, int flags);
+/* TANK's design, 0 or 1, and its colours, 0 to 3: its ink, and its contrast. 0, or a negative code. */
+int bs_tank(int tank, int design, int ink, int contrast);
 
 /* Start the host moving and drawing the sprites on its own at each vertical sync, with panos-beeb-host's
  * bh_vsync_start. bs_stop, which also runs at exit, stops it, and leaves the sprites where they are. 0, or a
@@ -97,19 +82,18 @@ int bs_update(const struct bs_move *moves, int count, int flags);
 int bs_start(void);
 void bs_stop(void);
 
-/* Redraw the moving sprites every FIELDS vertical syncs: 1 (50 frames a second, time to redraw about 8 sprites),
- * 2 (25, about 14; the default) or 3. 0, or a negative code. */
+/* Redraw the moving tanks every FIELDS vertical syncs: 1 (50 frames a second, time to redraw about 3 tanks), 2 (25,
+ * time for 6; the default) or 3. 0, or a negative code. */
 int bs_rate(int fields);
 
-/* Give COUNT sprites their targets. FLAGS: BS_TICK if they begin a tick of the simulation, which the host counts the
+/* Give COUNT tanks their targets. FLAGS: BS_TICK if they begin a tick of the simulation, which the host counts the
  * fields between: give it once a tick, on the first call if a tick takes more than one. 0, or a negative code. */
 int bs_target(const struct bs_target *targets, int count, int flags);
 
-/* Give COUNT bullets their targets, as bs_target does sprites: the same structure, with sprite the bullet's number,
- * 0 to BS_BULLETS - 1, and picture its colour, 0 to 3. A bullet is a dot of 2 by 2 pixels, x from 0 to
- * BS_BULLET_MAX_X and y from 0 to BS_BULLET_MAX_Y, drawn over the sprites, at about a seventh of the cost of one. At 25 frames a second the host has time for 8 moving sprites and about 12 bullets given targets; bullets
- * fired with bs_fire cost less. One
- * that flies until it hits something can be given its last target with vanish set. */
+/* Give COUNT bullets their targets, as bs_target does tanks: the same structure, with sprite the bullet's number,
+ * 0 to BS_BULLETS - 1, and colour its colour. A bullet is a dot of 2 by 2 pixels, x from 0 to BS_BULLET_MAX_X and y
+ * from 0 to BS_BULLET_MAX_Y, drawn over the tanks. Bullets fired with bs_fire cost the host less. One that flies
+ * until it hits something can be given its last target with vanish set. */
 int bs_bullets(const struct bs_target *bullets, int count, int flags);
 
 /* A shot: a bullet fired from (x, y), moving on by (dx, dy) sixteenths of a pixel each field, with no more said,
@@ -132,7 +116,7 @@ int bs_area(int left, int top, int right, int bottom);
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);
 
-/* Forget the sprites drawn, without drawing anything: as after clearing the screen. 0, or a negative code. */
+/* Forget the tanks and bullets drawn, without drawing anything: as after clearing the screen. 0, or a negative code. */
 int bs_forget(void);
 
 /* The sum of the bytes of the screen from FIRST to just before END, modulo 65536: a way to tell that it is as it

@@ -1,19 +1,17 @@
-// sprites: sprites and bullets drawn by the host's 6502, from Class Warfare's sprite library (src/beebsprites.c,
+// sprites: tanks and bullets drawn by the host's 6502, from Class Warfare's library (src/beebsprites.c,
 // host/sprites.asm), as a MicroPython user C module, built only for Panos. It needs a B+, for its private RAM, in the
 // shadow MODE 1 (beeb.mode(129)).
 //
-//   sprites.open()                              put the drawing code in the host
+//   sprites.open()                              put the drawing code and the tanks' shapes in the host
 //   sprites.screen()                            after anything that moves the screen: a mode change, or scrolling
-//   sprites.picture(n, rows)                    picture n, 0 to 15, from 12 strings of 12 characters: '.' clear,
-//                                               'p' the sprite's ink, 'o' its contrast ink
-//   sprites.turn(rows) -> rows                  the picture turned a quarter anticlockwise
-//   sprites.colours(sprite, ink, contrast)
+//   sprites.tank(n, design, ink, contrast)      tank n, 0 to 5: its design, 0 or 1, and its colours, 0 to 3
 //   sprites.start(), sprites.stop()             the host moving and drawing them at each vertical sync, and not
 //   sprites.rate(fields)                        a frame every 1, 2 (the default) or 3 fields
-//   sprites.target(moves, tick=False)           moves: (sprite, x, y, picture[, fields[, flags]]) each; fields 0
-//                                               (the default) for the number predicted; tick if these begin a tick
-//                                               of the simulation
-//   sprites.bullets(moves)                      the same, for bullets 0 to 23, with the colour, 0 to 3, as picture
+//   sprites.target(moves, tick=False)           moves: (tank, x, y, hull, turret[, fields[, flags]]) each: x and y
+//                                               the top left of its 16-pixel window, hull and turret its angles,
+//                                               0 to 63 anticlockwise from east; fields 0 (the default) for the
+//                                               number predicted; tick if these begin a tick of the simulation
+//   sprites.bullets(moves)                      for bullets 0 to 23: (bullet, x, y, colour[, fields[, flags]]) each
 //   sprites.fire(shots)                         shots: (bullet, x, y, colour, dx, dy) each, dx and dy in sixteenths
 //                                               of a pixel a field; the bullet flies on until stopped or it leaves
 //   sprites.area(left, top, right, bottom)      where bullets may fly
@@ -67,54 +65,13 @@ static mp_obj_t sprites_forget(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(sprites_forget_obj, sprites_forget);
 
-// The 12 rows of a picture, as C strings of 12 characters
-static void get_rows(mp_obj_t rows_in, const char *rows[BS_SIZE]) {
-    size_t n, length;
-    mp_obj_t *items;
-    int i;
-    mp_obj_get_array(rows_in, &n, &items);
-    if (n != BS_SIZE) {
-        mp_raise_ValueError(MP_ERROR_TEXT("a picture is 12 rows"));
-    }
-    for (i = 0; i < BS_SIZE; i++) {
-        rows[i] = mp_obj_str_get_data(items[i], &length);
-        if (length != BS_SIZE) {
-            mp_raise_ValueError(MP_ERROR_TEXT("a row is 12 characters"));
-        }
-    }
-}
-
-static mp_obj_t sprites_picture(mp_obj_t n_in, mp_obj_t rows_in) {
-    const char *rows[BS_SIZE];
-    get_rows(rows_in, rows);
-    check(bs_picture(mp_obj_get_int(n_in), rows));
+static mp_obj_t sprites_tank(size_t n_args, const mp_obj_t *args) {
+    (void)n_args;
+    check(bs_tank(mp_obj_get_int(args[0]), mp_obj_get_int(args[1]), mp_obj_get_int(args[2]),
+                  mp_obj_get_int(args[3])));
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_2(sprites_picture_obj, sprites_picture);
-
-static mp_obj_t sprites_turn(mp_obj_t rows_in) {
-    const char *rows[BS_SIZE];
-    static char turned_rows[BS_SIZE][BS_SIZE + 1];
-    char *turned[BS_SIZE];
-    mp_obj_t result[BS_SIZE];
-    int i;
-    get_rows(rows_in, rows);
-    for (i = 0; i < BS_SIZE; i++) {
-        turned[i] = turned_rows[i];
-    }
-    bs_turn(turned, rows);
-    for (i = 0; i < BS_SIZE; i++) {
-        result[i] = mp_obj_new_str(turned_rows[i], BS_SIZE);
-    }
-    return mp_obj_new_list(BS_SIZE, result);
-}
-static MP_DEFINE_CONST_FUN_OBJ_1(sprites_turn_obj, sprites_turn);
-
-static mp_obj_t sprites_colours(mp_obj_t sprite_in, mp_obj_t ink_in, mp_obj_t contrast_in) {
-    check(bs_colours(mp_obj_get_int(sprite_in), mp_obj_get_int(ink_in), mp_obj_get_int(contrast_in)));
-    return mp_const_none;
-}
-static MP_DEFINE_CONST_FUN_OBJ_3(sprites_colours_obj, sprites_colours);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_tank_obj, 4, 4, sprites_tank);
 
 static mp_obj_t sprites_start(void) {
     check(bs_start());
@@ -134,7 +91,8 @@ static mp_obj_t sprites_rate(mp_obj_t fields_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(sprites_rate_obj, sprites_rate);
 
-// Moves from a sequence of tuples, sent in batches as large as the library takes at once
+// Moves from a sequence of tuples, sent in batches as large as the library takes at once: a tank's (tank, x, y,
+// hull, turret[, fields[, flags]]), a bullet's (bullet, x, y, colour[, fields[, flags]])
 #define BATCH BS_BULLETS
 static int send_moves(mp_obj_t moves_in, int flags, int bullets) {
     static struct bs_target batch[BATCH];
@@ -142,20 +100,28 @@ static int send_moves(mp_obj_t moves_in, int flags, int bullets) {
     mp_obj_t item;
     size_t n;
     mp_obj_t *fields;
-    int count = 0, first = 1, move_flags;
+    int count = 0, first = 1, move_flags, at;
     struct bs_target *target;
     while ((item = mp_iternext(iterable)) != MP_OBJ_STOP_ITERATION) {
         mp_obj_get_array(item, &n, &fields);
-        if (n < 4 || n > 6) {
-            mp_raise_ValueError(MP_ERROR_TEXT("a move is (sprite, x, y, picture[, fields[, flags]])"));
+        at = bullets ? 4 : 5;
+        if (n < (size_t)at || n > (size_t)at + 2) {
+            mp_raise_ValueError(bullets ? MP_ERROR_TEXT("a bullet's move is (bullet, x, y, colour[, fields[, flags]])")
+                                : MP_ERROR_TEXT("a tank's move is (tank, x, y, hull, turret[, fields[, flags]])"));
         }
         target = &batch[count];
         target->sprite = mp_obj_get_int(fields[0]);
         target->x = mp_obj_get_int(fields[1]);
         target->y = mp_obj_get_int(fields[2]);
-        target->picture = mp_obj_get_int(fields[3]);
-        target->fields = n > 4 ? mp_obj_get_int(fields[4]) : 0;
-        move_flags = n > 5 ? mp_obj_get_int(fields[5]) : 0;
+        target->hull = target->turret = target->colour = 0;
+        if (bullets) {
+            target->colour = mp_obj_get_int(fields[3]);
+        } else {
+            target->hull = mp_obj_get_int(fields[3]);
+            target->turret = mp_obj_get_int(fields[4]);
+        }
+        target->fields = n > (size_t)at ? mp_obj_get_int(fields[at]) : 0;
+        move_flags = n > (size_t)at + 1 ? mp_obj_get_int(fields[at + 1]) : 0;
         target->hidden = (move_flags & FLAG_HIDDEN) != 0;
         target->jump = (move_flags & FLAG_JUMP) != 0;
         target->vanish = (move_flags & FLAG_VANISH) != 0;
@@ -253,9 +219,7 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_open), MP_ROM_PTR(&sprites_open_obj) },
     { MP_ROM_QSTR(MP_QSTR_screen), MP_ROM_PTR(&sprites_screen_obj) },
     { MP_ROM_QSTR(MP_QSTR_forget), MP_ROM_PTR(&sprites_forget_obj) },
-    { MP_ROM_QSTR(MP_QSTR_picture), MP_ROM_PTR(&sprites_picture_obj) },
-    { MP_ROM_QSTR(MP_QSTR_turn), MP_ROM_PTR(&sprites_turn_obj) },
-    { MP_ROM_QSTR(MP_QSTR_colours), MP_ROM_PTR(&sprites_colours_obj) },
+    { MP_ROM_QSTR(MP_QSTR_tank), MP_ROM_PTR(&sprites_tank_obj) },
     { MP_ROM_QSTR(MP_QSTR_start), MP_ROM_PTR(&sprites_start_obj) },
     { MP_ROM_QSTR(MP_QSTR_stop), MP_ROM_PTR(&sprites_stop_obj) },
     { MP_ROM_QSTR(MP_QSTR_rate), MP_ROM_PTR(&sprites_rate_obj) },
@@ -269,7 +233,8 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_VANISH), MP_ROM_INT(FLAG_VANISH) },
     { MP_ROM_QSTR(MP_QSTR_SPRITES), MP_ROM_INT(BS_SPRITES) },
     { MP_ROM_QSTR(MP_QSTR_BULLETS), MP_ROM_INT(BS_BULLETS) },
-    { MP_ROM_QSTR(MP_QSTR_PICTURES), MP_ROM_INT(BS_PICTURES) },
+    { MP_ROM_QSTR(MP_QSTR_DESIGNS), MP_ROM_INT(BS_DESIGNS) },
+    { MP_ROM_QSTR(MP_QSTR_ANGLES), MP_ROM_INT(BS_ANGLES) },
 };
 static MP_DEFINE_CONST_DICT(sprites_module_globals, sprites_module_globals_table);
 

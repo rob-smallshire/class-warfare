@@ -46,9 +46,9 @@
 #define RADAR_HALF 16
 #define RADAR_RANGE 240
 #define AHEAD_RANGE 160
-#define REACH 6
-#define CLOSE 12
-#define HIT 6
+#define REACH 7
+#define CLOSE 14
+#define HIT 7
 #define MIN_FIELDS 3
 
 // 16 sin(i pi / 128) for a quarter turn, rounded; and 128 atan(r / 64) / pi
@@ -339,8 +339,8 @@ static mp_obj_t cw_fire(mp_obj_t n_in) {
     s = sin16(body->turret);
     bullet = &bullets[slot];
     bullet->owner = body - bodies;
-    bullet->x16 = body->x16 + c * 8;
-    bullet->y16 = body->y16 - s * 8;
+    bullet->x16 = body->x16 + c * 9;      // from the gun's muzzle, 7 or 8 pixels out
+    bullet->y16 = body->y16 - s * 9;
     bullet->dx16 = c * BULLET_SPEED;
     bullet->dy16 = -s * BULLET_SPEED;
     body->gun = RELOAD;
@@ -417,7 +417,7 @@ static mp_obj_t cw_step(void) {
         if (displaying) {
             struct bs_target gone;
             gone.sprite = i;
-            gone.x = gone.y = gone.picture = gone.fields = gone.jump = gone.vanish = 0;
+            gone.x = gone.y = gone.hull = gone.turret = gone.colour = gone.fields = gone.jump = gone.vanish = 0;
             gone.hidden = 1;
             bs_bullets(&gone, 1, 0);
         }
@@ -459,9 +459,11 @@ static void send_places(int flags, int jump) {
     int i;
     for (i = 0; i < body_count; i++) {
         targets[i].sprite = i;
-        targets[i].x = (bodies[i].x16 >> 4) - 6;
-        targets[i].y = (bodies[i].y16 >> 4) - 6;
-        targets[i].picture = ((bodies[i].heading + 16) >> 5) & 7;
+        targets[i].x = (bodies[i].x16 >> 4) - BS_WINDOW / 2;     // the tank's window, its middle on the body's
+        targets[i].y = (bodies[i].y16 >> 4) - BS_WINDOW / 2;
+        targets[i].hull = (bodies[i].heading >> 2) & 63;
+        targets[i].turret = (bodies[i].turret >> 2) & 63;
+        targets[i].colour = 0;
         targets[i].fields = 0;
         targets[i].hidden = !bodies[i].alive;
         targets[i].jump = jump;

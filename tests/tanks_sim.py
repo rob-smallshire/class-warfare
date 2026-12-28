@@ -1,0 +1,233 @@
+#!/usr/bin/env python3
+"""Check host/sprites.asm in a 6502 simulator: tanks drawn exactly as tools/tank-shapes.py paints them, moving and
+turning, with bullets, and the screen put back exactly when they are hidden. Counts the host's cycles too.
+
+    uv run --with py65 python tests/tanks_sim.py
+
+The simulated host has the B+'s two memories at &3000-&7FFF: code at &A000-&AFFF reads and writes the shadow screen,
+other code main memory, where the shapes are. Timer 2 of the User VIA counts down at 1 MHz, a CPU cycle being half a
+microsecond, and field is called every 40,000 cycles, as by vertical sync.
+"""
+
+import importlib.util
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+from py65.devices.mpu6502 import MPU
+
+ROOT_DIRPATH = Path(__file__).resolve().parent.parent
+spec = importlib.util.spec_from_file_location("tank_shapes", ROOT_DIRPATH / "tools" / "tank-shapes.py")
+shapes = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(shapes)
+
+BASE = 0x8000
+CALL_INIT, CALL_TANK, CALL_FORGET, CALL_CHECKSUM, CALL_TARGETS, CALL_FIELD = (BASE + 3 * i for i in range(6))
+CALL_RATE, CALL_FIRE, CALL_AREA = BASE + 21, BASE + 24, BASE + 27
+BLOCK = 0x0600
+STUB = 0x0700
+FIELD_CYCLES = 40000
+COLOUR_BYTES = (0x00, 0x0F, 0xF0, 0xFF)
+DESIGNS = list(shapes.DESIGNS.values())
+
+
+class Memory:
+    """The host's memory: shadow RAM at &3000-&7FFF for code at &A000-&AFFF, and the User VIA's timer 2"""
+
+    def __init__(self):
+        self.main = bytearray(0x10000)
+        self.shadow = bytearray(0x5000)
+        self.mpu = None
+        self.timer_start = 0
+
+    def is_shadow(self, address):
+        return 0x3000 <= address < 0x8000 and 0xA000 <= self.mpu.pc < 0xB000
+
+    def timer(self):
+        return (0xFFFF - (self.mpu.processorCycles - self.timer_start) // 2) & 0xFFFF
+
+    def __getitem__(self, address):
+        if isinstance(address, slice):
+            return [self[a] for a in range(*address.indices(0x10000))]
+        if address == 0xFE68:
+            return self.timer() & 0xFF
+        if address == 0xFE69:
+            return self.timer() >> 8
+        if self.is_shadow(address):
+            return self.shadow[address - 0x3000]
+        return self.main[address]
+
+    def __setitem__(self, address, value):
+        if isinstance(address, slice):
+            for a, v in zip(range(*address.indices(0x10000)), value):
+                self[a] = v
+            return
+        if address == 0xFE69:
+            self.timer_start = self.mpu.processorCycles
+        if self.is_shadow(address):
+            self.shadow[address - 0x3000] = value
+        else:
+            self.main[address] = value
+
+
+def assemble():
+    """The code, and its labels' addresses from the listing"""
+    with tempfile.TemporaryDirectory() as work_dirname:
+        result = subprocess.run(["beebasm", "-v", "-i", str(ROOT_DIRPATH / "host" / "sprites.asm")],
+                                cwd=work_dirname, check=True, capture_output=True, text=True)
+        labels = {}
+        listing = result.stdout.split("\n")
+        for i, text in enumerate(listing):
+            if text.startswith(".") and i + 1 < len(listing):
+                words = listing[i + 1].split()
+                if words and len(words[0]) == 4 and all(ch in "0123456789ABCDEF" for ch in words[0]):
+                    labels[text[1:].split()[0]] = int(words[0], 16)
+        return (Path(work_dirname) / "sprites.bin").read_bytes(), labels
+
+
+class Host:
+    def __init__(self):
+        self.memory = Memory()
+        self.mpu = MPU(memory=self.memory)
+        self.memory.mpu = self.mpu
+        code, self.labels = assemble()
+        self.memory.main[BASE:BASE + len(code)] = code
+        data = shapes.build()
+        self.memory.main[shapes.SHAPES_BASE:shapes.SHAPES_BASE + len(data)] = data
+        for y in range(256):
+            address = 0x3000 + (y >> 3) * 640 + (y & 7)
+            self.memory.main[0x9E00 + y] = address & 0xFF
+            self.memory.main[0x9F00 + y] = address >> 8
+        self.memory.main[0x70] = BLOCK & 0xFF
+        self.memory.main[0x71] = BLOCK >> 8
+        self.next_field = 0
+
+    def call(self, address, parameters=()):
+        for i, value in enumerate(parameters):
+            self.memory.main[BLOCK + 5 + i] = value
+        self.memory.main[STUB:STUB + 3] = bytes([0x20, address & 0xFF, address >> 8])
+        self.mpu.pc = STUB
+        self.mpu.sp = 0xFF
+        start = self.mpu.processorCycles
+        while self.mpu.pc != STUB + 3:
+            self.mpu.step()
+        return self.mpu.processorCycles - start
+
+    def field(self):
+        """A vertical sync: field, at the next field's time"""
+        if self.mpu.processorCycles < self.next_field:
+            self.mpu.processorCycles = self.next_field
+        self.next_field = self.mpu.processorCycles + FIELD_CYCLES
+        return self.call(CALL_FIELD)
+
+    def byte(self, label):
+        return self.memory.main[self.labels[label]]
+
+    def targets(self, entries, tick=False, bullets=False):
+        block = [len(entries) | (0x80 if tick else 0) | (0x40 if bullets else 0)]
+        for sprite, x, y, hull, turret, fields, flags in entries:
+            block += [sprite | (0x80 if x & 0x100 else 0) | flags, x & 0xFF, y, hull, turret, fields]
+        self.call(CALL_TARGETS, block)
+
+
+def expected_screen(background, tanks):
+    """The shadow screen with TANKS, each (x, y, design, hull, turret, ink, contrast), drawn over BACKGROUND"""
+    screen = bytearray(background)
+    for x, y, design, hull, turret, ink, contrast in tanks:
+        grid = shapes.render(shapes.full_angle(DESIGNS[design]["turret"], turret),
+                             shapes.render(shapes.full_angle(DESIGNS[design]["hull"], hull)))
+        for gy in range(16):
+            for gx in range(16):
+                tone = grid[gy][gx]
+                if tone is None:
+                    continue
+                colour = ink if tone == "ink" else contrast
+                px, py = x + gx, y + gy
+                at = (py >> 3) * 640 + (py & 7) + (px >> 2) * 8
+                k = px & 3
+                bits = 0x88 >> k
+                value = ((colour & 1) << (3 - k)) | ((colour >> 1) << (7 - k))
+                screen[at] = (screen[at] & ~bits) | value
+    return screen
+
+
+def main():
+    host = Host()
+    failures = 0
+
+    def check(good, what):
+        nonlocal failures
+        print(("ok   " if good else "FAIL ") + what)
+        failures += not good
+
+    # A background of stripes of the four colours, with a pattern
+    background = bytearray((i * 37 + (i >> 9)) & 0xFF if (i // 640) % 4 == 0 else COLOUR_BYTES[(i // 2560) % 4]
+                           for i in range(0x5000))
+    host.memory.shadow[:] = background
+    host.call(CALL_INIT)
+    tanks = {}
+    for t in range(6):
+        ink, contrast = 1 + t % 3, 0
+        host.call(CALL_TANK, [t, t // 3, COLOUR_BYTES[ink], COLOUR_BYTES[contrast]])
+        tanks[t] = [30 + t * 40, 60 + (t % 2) * 100, t // 3, (t * 11) % 64, (t * 23 + 5) % 64, ink, contrast]
+
+    def send(tick, fields=0, flags=0):
+        host.targets([(t, s[0], s[1], s[3], s[4], fields, flags) for t, s in tanks.items()], tick=tick)
+
+    def screen_as_expected(what):
+        expected = expected_screen(background, [tuple(s) for s in tanks.values()])
+        got = bytes(host.memory.shadow)
+        wrong = sum(a != b for a, b in zip(got, expected))
+        check(wrong == 0, f"{what}: the screen is as drawn by tools/tank-shapes.py ({wrong} bytes differ)")
+
+    send(True, 1, 0x20)
+    for _ in range(4):
+        host.field()
+    screen_as_expected("six tanks put down")
+
+    # Moving and turning, a tick every 5 fields, each target 5 fields away; turning both ways, through 0
+    frame_cycles = []
+    for tick in range(40):
+        for t, s in tanks.items():
+            s[0] += -1 if t % 2 else 1
+            s[1] += 1 if t < 3 else -1
+            s[3] = (s[3] + (3 if t % 2 else -5)) % 64
+            s[4] = (s[4] + (7 if t % 3 else -2)) % 64
+        send(True, 5)
+        for _ in range(5):
+            frame_cycles.append(host.field())
+    for _ in range(4):
+        host.field()
+    screen_as_expected("after 40 ticks of moving and turning")
+    busy = [c for c in frame_cycles if c > 2000]
+    print(f"     frames with redraws: {len(busy)}, cycles mean {sum(busy) // len(busy)}, most {max(busy)}; "
+          f"redraws deferred {host.byte('deferred')}")
+
+    # Bullets fired across the tanks, then everything hidden: the screen as it was
+    shots = []
+    for b in range(12):
+        x, y = 20 + b * 20, 10 + b * 15
+        dx, dy = 24 if b % 2 else -24, 8
+        shots += [b | (0x80 if x & 0x100 else 0), x & 0xFF, y, 1 + b % 3, dx & 0xFF, (dx >> 8) & 0xFF, dy & 0xFF,
+                  (dy >> 8) & 0xFF]
+    host.call(CALL_FIRE, [12] + shots)
+    for tick in range(10):
+        for t, s in tanks.items():
+            s[3] = (s[3] + 1) % 64
+        send(True, 5)
+        for _ in range(5):
+            host.field()
+    host.targets([(b, 0, 0, 0, 0, 0, 0x40) for b in range(12)], bullets=True)
+    send(True, 1, 0x40)
+    for _ in range(4):
+        host.field()
+    got = bytes(host.memory.shadow)
+    wrong = sum(a != b for a, b in zip(got, background))
+    check(wrong == 0, f"everything hidden: the screen as it was ({wrong} bytes differ)")
+    print(f"{'FAIL' if failures else 'ok'}: {failures} failures")
+    return 1 if failures else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
