@@ -31,6 +31,15 @@ class Tracker(Robot):
 `Robot` is there without an import. The file is run once, when the game starts; `__init__(self)`, if the class has
 one, is called with no arguments.
 
+A robot remembers. It is made afresh for each round, and what it keeps on `self` stays there from one turn to the
+next until the round ends: where it last saw a robot, say, and when, and so how fast that robot is going
+(`robots/hawk.py` does this to lead its shots). What it keeps on its class, as `Hawk.seen_before`, stays from round to
+round of a league or tournament, but every robot of the class shares it.
+
+`math` can be imported, for trigonometry and square roots, but sparingly: on the 32016 every sum with fractions is
+done in software, slowly, and while one robot thinks everyone waits. Whole numbers are fast. `robots/hawk.py` uses
+`math` once, as it starts, to make tables of sines and angles, and then whole numbers only.
+
 ## Turns
 
 The game moves in ticks. At each tick one robot thinks, and then everything moves: every robot by its orders, and
@@ -82,6 +91,11 @@ round where it has kept to, for 60 ticks; then they fire, 4 times, 6 ticks apart
 then anywhere within 16 pixels of it, each shot taking 20 health from every robot within 16 pixels of where it
 lands. The shots score for no one. A robot hit by them is warned sooner the next time: after 200 ticks, then 120.
 Landing a hit, or driving more than 24 pixels, starts the count again. The Ministry deals with one robot at a time.
+
+## The time up
+
+When the time is up, robots think no more: each stops where it is, and can't fire. The bullets already flying fly
+on, and their hits count; the round ends once they have all landed.
 
 ## When a robot goes wrong
 
