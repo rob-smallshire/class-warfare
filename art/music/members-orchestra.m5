@@ -1,0 +1,19 @@
+# Members Only's orchestra: a string quartet and a harpsichord, for the club (tools/m5/score.py's notation).
+
+wave violin: lowpass mix=1 cutoff=7 resonance=.5
+wave viola: lowpass mix=1 cutoff=5 resonance=.4
+wave cellow: lowpass mix=1 cutoff=4 resonance=.5
+wave quill: 1:1 2:.8 3:.75 4:.6 5:.55 6:.45 7:.4 8:.35 9:.3 10:.25 11:.22 12:.18   # a harpsichord's pluck
+wave string: 1:1 2:.6 3:.45 4:.3 5:.25 6:.15 7:.1      # the string ringing on
+wave flute: 1:1 2:.12 3:.06 4:.02
+wave wood: 1:1 3:.3 5:.1
+wave hiss: noise seed=17
+
+inst violin: wave=violin attack=24 decay=1 sustain=-3 release=4 vibrato=14 depth=7
+inst viola: wave=viola attack=128 decay=6 sustain=-14 release=6
+inst cello: wave=cellow attack=48 decay=2 sustain=-6 release=6 vibrato=20 depth=7
+inst hpsi: wave=quill attack=128 decay=5 sustain=-30 release=8 waves=quill:2,string
+inst flute: wave=flute attack=40 decay=1 sustain=-3 release=4 vibrato=16 depth=7
+# A club swung, and the ball struck
+inst swing: wave=hiss attack=24 decay=16 sustain=-48 release=16 pitch=0@0,120@10
+inst tock: wave=wood attack=128 decay=24 sustain=-48 release=24 pitch=24,0

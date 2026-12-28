@@ -38,3 +38,4 @@ palette 2 0 3 7
 #..........................5...#
 #..............................#
 ################################
+# Its music, members.mus, from art/music/members.m5 by tools/make-music.py, plays if the host has sideways RAM.

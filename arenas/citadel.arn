@@ -38,3 +38,4 @@ palette 4 0 6 7
 #..............2...............#
 #..............................#
 ################################
+# Its music, citadel.mus, from art/music/citadel.m5 by tools/make-music.py, plays if the host has sideways RAM.

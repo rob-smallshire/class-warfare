@@ -1,0 +1,25 @@
+# The Eastern Bloc's orchestra: a military band on parade, and a choir (tools/m5/score.py's notation).
+
+wave brass: lowpass mix=1 cutoff=10 resonance=.6       # a trumpet, open
+wave mute: lowpass mix=1 cutoff=3.5 resonance=.3       # the same, soft, as the note begins
+wave horn: lowpass mix=.6 cutoff=4.5 resonance=.2      # horns, rounder
+wave tubaw: 1:1 2:.7 3:.45 4:.25 5:.12 6:.06
+wave choir: 1:1 2:.45 3:.8 4:.35 5:.12 6:.08 7:.05    # an "ah", its third harmonic strong
+wave tine: 1:1 3:.06 4:.28 7:.04
+wave flute: 1:1 2:.12 3:.06 4:.02
+wave thump: 1:1 2:.3 3:.08
+wave hiss: noise seed=3
+
+# Trumpets scooping up into the note and brightening; horns; the horns' short chords off the beat; the tuba
+inst trumpet: wave=mute attack=64 decay=2 sustain=-3 release=5 waves=mute:2,brass pitch=-20,-8,-2,0 vibrato=20 depth=7
+inst horn: wave=horn attack=20 decay=1 sustain=-2 release=5 vibrato=30 depth=7
+inst pah: wave=brass attack=128 decay=10 sustain=-18 release=6 waves=brass:1,horn
+inst tuba: wave=tubaw attack=96 decay=6 sustain=-8 release=6 pitch=-8,0
+# The choir, swelling; a glockenspiel; a piccolo
+inst choir: wave=choir attack=3 decay=0 sustain=0 release=2 vibrato=18 depth=14
+inst glock: wave=tine attack=128 decay=6 sustain=-36 release=4
+inst pic: wave=flute attack=48 decay=1 sustain=-4 release=4 vibrato=6 depth=14
+# Drums: a bass drum, a snare, a crash
+inst bd: wave=thump attack=128 decay=6 sustain=-48 release=6 pitch=160,80,32,8,0
+inst snare: wave=hiss attack=128 decay=10 sustain=-48 release=10 pitch=0,40,-24,56,-40,16,-8,32,-48,24,0
+inst crash: wave=hiss attack=128 decay=1 sustain=-48 release=2 pitch=112,-164,32,-63,175,-14,-119,74,-178,131,9,-94,158,-43,56,-142

@@ -1,0 +1,32 @@
+# Panopticon's music: the watchtower. A minor, 5/4, grouped three and two: a clockwork tick, a bass ostinato, a
+# searchlight sliding between notes a tritone apart, a cold motif; and when it spots something, the alarm, two notes
+# a semitone apart; then D minor, a pad pumping and a pluck counting to five. Original.
+#
+#   A    the yard: Am F Am E, twice round, the searchlight and the motif
+#   B    the cells: Dm Bb Dm A, the pumping pad, the count, the alarm
+#   then round from A
+
+piece panopticon: tempo=104 steps=12 time=5/4 level=0
+voices: beam lead alarm pd1 pd2 pd3=pd1(k3 pR v-2) bass count kick(fixed) sn(fixed) tick(fixed)
+
+pattern R:
+  bass: @bass pC v0 [o2 a4 a8 e8 a4 g4 e4 | f4 f8 c8 f4 e4 c4 | a4 a8 e8 a4 g4 e4 | e4 e8 o1 b8 o2 e4 d4 o1 b4 |]2
+  kick: @kick pC v0 o2 [c4 r4 r4 c4 r4 |]8
+  sn: @snare pR2 v-8 o4 [r4 r4 c4 r4 c4 |]8
+  tick: @tick pL1 o6 [v-10 c8 v-20 c8 v-20 c8 v-20 c8 v-20 c8 v-20 c8 v-12 c8 v-20 c8 v-20 c8 v-20 c8 |]8
+
+pattern A:
+  beam: @beam pL v-5 o4 [e1 &4 | b-1 &4 |]4
+  lead: @lead pR1 v0 o5 e4 r4 r4 e8 f8 e4 | c2. r2 | e4 r4 r4 e8 f8 e4 | g+2. r2 | a4 r4 r4 a8 g8 e4 | f2. e4 d4 | c4 r4 r4 b8 c8 d4 | e2. r2 |
+
+pattern B:
+  bass: @bass pC v0 [o2 d4 d8 a8 d4 c4 o1 a4 | b-4 b-8 o2 f8 b-4 a4 f4 | d4 d8 a8 d4 c4 o1 a4 | a4 a8 o2 e8 a4 g4 e4 |]2
+  pd1: @pump pL v-4 o4 [a1 &4 | b-1 &4 | a1 &4 | a1 &4 |]2
+  pd2: @pump pC v-4 o4 [f1 &4 | f1 &4 | f1 &4 | e1 &4 |]2
+  count: @count pR2 v-4 l8 o5 [d a f a d a f a d a | d b- f b- d b- f b- d b- | d a f a d a f a d a | c+ a e a c+ a e a c+ a |]2
+  alarm: @alarm pL2 v-4 o5 r1 r4 | r1 r4 | r1 r4 | b-8 a8 b-8 a8 b-8 a8 r2 | r1 r4 | r1 r4 | r1 r4 | b-8 a8 b-8 a8 b-8 a8 b-8 a8 r4 |
+  kick: @kick pC v0 o2 [c4 r4 r4 c4 r4 |]8
+  sn: @snare pR2 v-8 o4 [r4 r4 c4 r4 c4 |]8
+  tick: @tick pL1 o6 [v-10 c8 v-20 c8 v-20 c8 v-20 c8 v-20 c8 v-20 c8 v-12 c8 v-20 c8 v-20 c8 v-20 c8 |]8
+
+order: R,A B | loop 1

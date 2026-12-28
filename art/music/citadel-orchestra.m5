@@ -1,0 +1,21 @@
+# The Citadel's orchestra: the Ministry by night (tools/m5/score.py's notation).
+
+wave organ: 1:1 2:.8 3:.5 4:.45 6:.25 8:.3 12:.1       # pipes: drawbars out
+wave cello: lowpass mix=1 cutoff=6 resonance=.4
+wave horn: lowpass mix=.6 cutoff=4.5 resonance=.2
+wave choir: 1:1 2:.6 3:.3 4:.15 5:.05                  # an "oo", dark
+wave bell: 1:1 2:.5 3:.6 5:.45 7:.3 9:.25 11:.2 13:.1  # a tower's bell
+wave saw: 1:1 2:.5 3:.333 4:.25 5:.2 6:.167 7:.143 8:.125 9:.111 10:.1
+wave thump: 1:1 2:.3 3:.08
+wave hiss: noise seed=11
+
+inst organ: wave=organ attack=4 decay=0 sustain=-2 release=1
+inst ost: wave=cello attack=128 decay=6 sustain=-16 release=8 pitch=-6,0
+inst horn: wave=horn attack=10 decay=0 sustain=-1 release=3 pitch=-12,-4,0 vibrato=40 depth=7
+inst choir: wave=choir attack=2 decay=0 sustain=0 release=1 vibrato=25 depth=7
+inst bell: wave=bell attack=128 decay=1 sustain=-48 release=1
+inst trem: wave=saw attack=16 decay=0 sustain=-4 release=4 vibrato=1 depth=14
+# The timpani, their skins falling in pitch as they ring; a heartbeat
+inst timp: wave=thump attack=128 decay=2 sustain=-48 release=3 pitch=24,12,6,2,0
+inst heart: wave=thump attack=128 decay=10 sustain=-48 release=8 pitch=48,16,0
+inst roll: wave=hiss attack=4 decay=0 sustain=-10 release=8

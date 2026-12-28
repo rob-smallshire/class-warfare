@@ -108,9 +108,22 @@ drawn square as the screen shows it, into the arena's colours; its preview outli
 starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
 
 An arena may have music too, NAME.mus beside it, for a Music 5000. It plays through the round if the host has a
-sideways RAM bank free (a B+ 128K, say); without one, or without the board, the arena is as it was. The Walled Garden
-has a tune: a light orchestra's swing, piano, glockenspiel, strings, brass and a whistler, all 16 of the board's
-channels, quite unsuited to armoured combat. Q turns it off and on with the rest of the sound.
+sideways RAM bank free (a B+ 128K, say); without one, or without the board, the arena is as it was. Every arena has
+its own, each original and played on the board's 16 channels at most, to the arena's theme:
+
+| Arena | Its music |
+|---|---|
+| Eastern Bloc | a May Day parade march in D minor: trumpets and horns, the tuba, the snare, a choir and a piccolo |
+| Walled Garden | a light orchestra's swing: piano, glockenspiel, strings, brass and a whistler, quite unsuited to combat |
+| The Works | the machines: a pumping bass, anvil, press and steam, a cold riff, a conveyor belt and the factory whistle |
+| Lunar Plain | the space age as 1960s films heard it: a theremin over vibraphone, a satellite beeping, the static |
+| The Gauntlet | the queue's muzak: a bland bossa nova, the clock ticking, the chime, a semitone higher each time round |
+| The Citadel | the Ministry by night, 12/8: an organ's drone, an ostinato, a heartbeat, the bell, horns and timpani |
+| Panopticon | the watchtower, in 5/4: a searchlight sliding, a ticking pulse, a cold motif and the alarm |
+| Members Only | the golf club's minuet, for string quartet and harpsichord, a ball struck at the end of each part |
+
+Q turns the music off and on with the rest of the sound. Each score uses art/music/NAME-orchestra.m5 for its
+instruments, or art/music/orchestra.m5 if it has none:
 
     uv run python tools/make-music.py garden          art/music/garden.m5, with art/music/orchestra.m5, as arenas/garden.mus
 

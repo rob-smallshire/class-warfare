@@ -38,3 +38,4 @@ palette 1 0 3 7
 #........................##....#
 #..............................#
 ################################
+# Its music, gauntlet.mus, from art/music/gauntlet.m5 by tools/make-music.py, plays if the host has sideways RAM.

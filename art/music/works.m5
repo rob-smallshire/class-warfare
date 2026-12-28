@@ -1,0 +1,53 @@
+# The Works' music: the machines. E Phrygian, a groove of two-bar cells moved through the chords: a pumping bass, a
+# kick on every beat, a clang on the backbeat, an anvil off it, the press thudding, steam; a cold riff; then a
+# conveyor belt of plucked sixteenths, ping-ponging, a brass line over it, and the factory whistle. Original.
+#
+#   S    the machines starting: kick, press and anvil, then the bass
+#   A    the riff over Em Em F F Em Em D D
+#   B    the conveyor and the brass over Em F C B, the whistle at the end
+#   A    the riff and the conveyor together
+#   X    a break: the anvil and the steam; then round from the first A
+
+piece works: tempo=124 steps=12 time=4/4 level=0
+voices: bass pad1 pad2 pad3=pad1(k3 pR v-2) lead belt brass wh1(fixed) wh2(fixed) kick(fixed) clang(fixed) sn(fixed) hat(fixed) anvil(fixed) press(fixed) steam(fixed)
+
+pattern S:
+  kick: @kick pC v0 o2 [c4]8 |
+  press: @press pC v-2 o1 c1 | r1 |
+  anvil: @anvil pL1 v-8 o5 r4 r8 c8 r4 r16 c16 r8 | r4 r8 c8 r2 |
+
+pattern G:
+  bass: @mbass pC v0 l16 o2 [e e > e < e e e g e e e > e < e f e d e]2 |
+  pad1: @pad pL v-6 o3 b1 | b1 |
+  pad2: @pad pC v-6 o3 g1 | g1 |
+
+pattern K:
+  kick: @kick pC v0 o2 [c4]8 |
+  press: @press pC v-2 o1 c1 | r1 |
+  clang: @clang pR2 v-6 o4 [r4 c4]4 |
+  sn: @snare pC v-6 o4 [r4 c4]4 |
+  hat: @hat pR1 o6 [v-14 c16 v-22 c16 v-8 c16 v-22 c16]8 |
+  anvil: @anvil pL1 v-8 o5 r4 r8 c8 r4 r16 c16 r8 | r4 r8 c8 r2 |
+
+pattern R:
+  lead: @lead pL2 v0 o4 e8 e8 r8 e8 g8 r8 f8 e8 | r8 b8 r8 a8 g8 f8 e4 |
+
+pattern R2:
+  lead: @lead pL2 v0 o4 e8 e8 r8 e8 g8 r8 f8 e8 | r8 g8 r8 a8 b8 > c8 < b4 |
+
+pattern AR:
+  belt: @pluck v-2 l16 o5 [pL e pR b pL g pR b]8 |
+
+pattern P:
+  brass: @brass pR2 v-3 o5 b2. a4 | g2 f2 |
+
+pattern WH:
+  wh1: @whistle pL1 v-4 o5 d+1 | d+2 r2 |
+  wh2: @whistle pR1 v-4 o5 a1 | a2 r2 |
+
+pattern X:
+  kick: @kick pC v0 o2 c4 r4 r2 | r1 |
+  anvil: @anvil pL1 v-4 o5 c4 r4 r4 c8 c8 | c4 r4 r2 |
+  steam: @steam pR v-6 o4 c1 | r1 |
+
+order: S G,K G,K G,K,R G,K,R+1 G,K,R G,K,R2-2 G,K,P,AR G,K,P,AR+1 G,K,P,AR-4 G,K,P,AR,WH-5 G,K,R,AR G,K,R,AR+1 G,K,R,AR G,K,R2,AR-2 X | loop 4

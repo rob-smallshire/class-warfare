@@ -1,0 +1,18 @@
+# The Lunar Plain's orchestra: the space age as the early 1960s heard it (tools/m5/score.py's notation).
+
+wave sine: 1:1
+wave ther: 1:1 2:.15 3:.08                              # a theremin, nearly pure
+wave tine: 1:1 3:.06 4:.28 7:.04                       # a vibraphone's bar
+wave soft: lowpass mix=1 cutoff=3 resonance=.2         # a soft pad
+wave glass: 1:1 2:.3 5:.25 9:.12                        # a bell, glassy
+wave hiss: noise seed=5
+
+# The theremin: sliding from note to note, a wide vibrato coming in late
+inst ther: wave=ther attack=8 decay=0 sustain=0 release=2 glide=14 vibrato=40 depth=14
+inst vib: wave=tine attack=128 decay=2 sustain=-26 release=2 vibrato=10 depth=14
+inst pad: wave=soft attack=1 decay=0 sustain=-2 release=1 vibrato=30 depth=7
+inst sub: wave=sine attack=20 decay=0 sustain=-2 release=3
+# A satellite's beep; glassy pings; the static of space, swelling
+inst beep: wave=sine attack=128 decay=0 sustain=0 release=64
+inst ping: wave=glass attack=128 decay=3 sustain=-40 release=3
+inst static: wave=hiss attack=1 decay=0 sustain=-8 release=1 pitch=0,64,-32,96,-80,24,-16,48,-96,32,0,-64,80,-24,16,-48

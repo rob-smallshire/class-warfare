@@ -37,3 +37,4 @@ palette 0 5 6 3
 #................###...........#
 ################################
 ################################
+# Its music, works.mus, from art/music/works.m5 by tools/make-music.py, plays if the host has sideways RAM.

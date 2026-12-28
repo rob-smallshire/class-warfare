@@ -1,0 +1,38 @@
+# The Lunar Plain's music: the space age as a film of the early 1960s heard it. C Lydian, slow and floating: a
+# theremin sliding over vibraphone arpeggios, echoed in the other ear; a pad; a deep sine bass; a satellite beeping
+# and the static of space. Original.
+#
+#   I    the pad and the beeps
+#   A    the theremin's tune over Cmaj7 D/C Bm7 Bbmaj7, twice round
+#   C    the arpeggios alone
+#   B    higher, swooping; the glass pings
+#   then round from A
+
+piece moon: tempo=72 steps=12 time=4/4 level=0
+voices: ther vib echo=vib(>18 v-9 pR) pd1 pd2 pd3 pd4=pd1(k3 pR v-2) sub beep(fixed) ping static(fixed)
+
+pattern I:
+  pd1: @pad pL v-6 o4 b1 | a1 | a1 | a1 |
+  pd2: @pad pC v-6 o4 g1 | f+1 | f+1 | f1 |
+  pd3: @pad pR v-6 o4 e1 | d1 | d1 | d1 |
+  sub: @sub pC v0 o2 c1 | c1 | o1 b1 | b-1 |
+  beep: @beep pR1 v-8 o6 [r2 r4 a16 r16 r8 | r2 r4 e16 r16 r8 |]2
+  static: @static pL v-14 o5 c1 | r1 | r1 | r1 |
+
+pattern C:
+  vib: @vib pL1 v-3 l8 [o4 c e g b > c < b g e | o4 c d f+ a > d < a f+ d | o3 b > d f+ a b a f+ d | o3 b- > d f a b- a f d |]2
+  pd1: @pad pL v-8 o4 [b1 | a1 | a1 | a1 |]2
+  pd2: @pad pC v-8 o4 [g1 | f+1 | f+1 | f1 |]2
+  pd3: @pad pR v-8 o4 [e1 | d1 | d1 | d1 |]2
+  sub: @sub pC v0 [o2 c1 | c1 | o1 b1 | b-1 |]2
+  beep: @beep pR1 v-10 o6 [r2 r4 a16 r16 r8 | r2 r4 e16 r16 r8 |]4
+
+pattern A:
+  ther: @ther pC v0 o5 e2. g4 | b2 a2 | f+1 | r2 g4 a4 | g2. e4 | d2 f+2 | b1 | a1 |
+
+pattern B:
+  ther: @ther pC v0 o5 g2 > c2 | < b1 | a2 f+2 | f1 | e2 g2 | > d2 c2 | < b2 f+2 | a1 |
+  ping: @ping pL2 v-6 o6 r2 e4 r4 | r1 | r2 f+4 r4 | r1 | r2 g4 r4 | r1 | r2 f+4 r4 | r1 |
+  static: @static pL v-14 o5 r1 | r1 | r1 | c1 | r1 | r1 | r1 | r1 |
+
+order: I C,A C C,B C | loop 2

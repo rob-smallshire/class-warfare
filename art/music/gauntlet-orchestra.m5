@@ -1,0 +1,23 @@
+# The Gauntlet's orchestra: the waiting room's (tools/m5/score.py's notation).
+
+wave flute: 1:1 2:.12 3:.06 4:.02
+wave epiano: 1:1 2:.18 3:.05 4:.12 7:.03                # an electric piano's tine
+wave bark: 1:1 2:.5 3:.4 4:.25 5:.3 6:.12 7:.1        # the same struck hard, for an instant
+wave pluckw: 1:1 2:.6 3:.45 4:.3 5:.25 6:.15 7:.1 8:.06
+wave nylon: 1:1 2:.4 3:.2 4:.1 5:.05
+wave soft: lowpass mix=1 cutoff=3.5 resonance=.2
+wave bassw: 1:1 2:.6 3:.32 4:.16 5:.08
+wave chime: 1:1 2:.2 3:.3 4:.05 6:.12 8:.05            # an announcement's chime
+wave metal: 11:1 17:-.9 23:.8 29:-.7 37:.6 41:-.5 47:.45 53:-.4
+wave hiss: noise seed=9
+
+inst flute: wave=flute attack=40 decay=1 sustain=-3 release=4 vibrato=20 depth=7
+inst ep: wave=bark attack=128 decay=3 sustain=-14 release=5 waves=bark:2,epiano vibrato=10 depth=7
+inst gtr: wave=pluckw attack=128 decay=8 sustain=-24 release=6 waves=pluckw:2,nylon
+inst strings: wave=soft attack=2 decay=0 sustain=-2 release=2 vibrato=30 depth=7
+inst bass: wave=bassw attack=128 decay=4 sustain=-10 release=6
+inst chime: wave=chime attack=128 decay=1 sustain=-40 release=2
+# The rhythm: a shaker, a rimshot, and the clock on the wall
+inst shaker: wave=hiss attack=96 decay=30 sustain=-48 release=30 pitch=16,-8,0
+inst rim: wave=metal attack=128 decay=30 sustain=-48 release=30
+inst tick: wave=metal attack=128 decay=60 sustain=-48 release=60

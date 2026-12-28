@@ -1,0 +1,36 @@
+# The Citadel's music: the Ministry's headquarters by night. C minor, 12/8, slow: an organ's drone, a menacing
+# ostinato and a heartbeat; the tower's bell every four bars; a brass theme over a low choir and timpani; then the
+# strings trembling to a climax. Original.
+#
+#   A    the drone, the ostinato, the heartbeat, the bell: Cm Cm Db Cm Cm Cm Ab G
+#   B    the same, the horns' theme and the choir over it, the timpani
+#   C    the climax: the strings trembling, the timpani rolling; then round from A
+
+piece citadel: tempo=96 steps=12 time=12/8 level=0
+voices: ost dr1 dr2 hrn hlo=hrn(-12 @horn v-6 pR2) ch1 ch2 ch3 bell(fixed) heart(fixed) timp tr1 tr2 roll(fixed)
+
+pattern A:
+  ost: @ost pC v-1 l8 o3 [c c g c c a- c c g c d- c |]8
+  dr1: @organ pL v-7 o2 [c1. |]8
+  dr2: @organ pR v-7 o2 [g1. |]6 a-1. | g1. |
+  heart: @heart pC v0 o1 [c8 c8 r8 r4. c8 c8 r8 r4. |]8
+  bell: @bell pR1 v-2 o3 c1. | r1. | r1. | r1. | c1. | r1. | r1. | r1. |
+
+pattern B:
+  hrn: @horn pL1 v0 o4 c2. e-2. | g2. f4. e-4. | f2. a-2. | g1. | > c2. < b-4. a-4. | g2. e-2. | c2. e-2. | d1. |
+  ch1: @choir pL v-4 o4 [g1. |]2 a-1. | g1. | [g1. |]2 a-1. | g1. |
+  ch2: @choir pC v-4 o4 [e-1. |]2 f1. | e-1. | [e-1. |]2 e-1. | d1. |
+  ch3: @choir pR v-4 o4 [c1. |]2 d-1. | c1. | [c1. |]2 c1. | b-1. |
+  timp: @timp pC v-1 o2 c4. r4. r2. | r1. | d-4. r4. r2. | c4. r4. c4. r4. | c4. r4. r2. | r1. | a-4. r4. r2. | g4. g4. g4. g4. |
+
+pattern C:
+  ost: @ost pC v-1 l8 o3 [c c g c c a- c c g c d- c |]2 [d- d- a- d- d- b- d- d- a- d- d c |] [d d a d d b- d d a d d d |]
+  dr1: @organ pL v-5 o2 c1. | c1. | d-1. | g1. |
+  dr2: @organ pR v-5 o3 e-1. | e-1. | f1. | d1. |
+  tr1: @trem pL1 v-6 l16 o5 [g a-]12 | [g a-]12 | [a- b-]12 | [b > c <]12 |
+  tr2: @trem pR1 v-6 l16 o5 [e- f]12 | [e- f]12 | [f g]12 | [f g]12 |
+  roll: @roll pC o3 v-14 c1. | v-10 c1. | v-6 c1. | v-2 c2. r2. |
+  timp: @timp pC v0 o2 c4. c4. c4. c4. | c4. c4. c4. c4. | d-4. d-4. d-4. d-4. | g8 g8 g8 g8 g8 g8 g4. r4. |
+  bell: @bell pR1 v0 o3 c1. | r1. | r1. | c1. |
+
+order: A A,B C | loop 1
