@@ -19,6 +19,7 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `cmodules/cwengine` | its engine, a MicroPython C module: the robots' bodies, the bullets, the senses, the moves sent to the host |
 | `robots/` | four robots to fight: spinner, tracker, crawler, sniper |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
+| `tools/make-disc.py` | a hard disc to play on, in an emulated B+ with a 32016 second processor |
 
 ## Building
 
@@ -36,6 +37,16 @@ Then a battle in emulation, with pictures at 300 and 600 emulated seconds:
 
     VARIANT=classwar uv run --project ~/Code/panos-micropython python tools/panos-battle.py \
         --at 300 --at 600 --options "+a maze" robots/tracker.py robots/sniper.py
+
+To play in an emulator, make a SCSI hard disc, build/disc/classwar.dat and classwar.dsc, with Panos and the game
+in a directory ClassWar:
+
+    uv run --project ~/Code/panos-micropython python tools/make-disc.py
+
+Attach it to a B+ with a 32016 second processor and, at Panos's prompt:
+
+    set dir adfs::0.$.ClassWar
+    micropy classwar-py +a maze robots.tracker-py robots.sniper-py robots.crawler-py robots.spinner-py
 
 ## The rules
 
