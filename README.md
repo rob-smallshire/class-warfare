@@ -14,7 +14,8 @@ directory, and in the game's directory type:
 
 The cover shows while the game starts. Then choose the robots, with UP, DOWN and SPACE, and the arena, with LEFT and
 RIGHT, and press RETURN to fight. ESCAPE stops a round; the results stay in the arena until a key, which goes back to choosing, as before.
-ESCAPE there goes back to Panos, to edit a robot. Q turns the sound off and on. Other ways to start:
+ESCAPE there goes back to Panos, to edit a robot. Q turns the sound off and on. Other ways to start, and `+n`, no
+Ministry of Engagement (see the rules):
 
     micropy classwar-mpy mine                              choose from the directory mine
     micropy classwar-mpy robots.tracker-py mine-py         these robots, with no choosing: one will do, to try it
@@ -98,7 +99,15 @@ starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a f
 ## The rules
 
 The game moves in ticks; at each, one robot thinks, in an order shuffled each round, and then every robot moves by
-its standing orders and every bullet flies. A hit costs 10 of a robot's 100 health; the last robot left wins, or
-after 3000 ticks (`+t`), or when the clock at the bottom right runs out (3 minutes, or `+m 2:30`), the healthiest.
+its standing orders and every bullet flies. A hit costs 10 of a robot's 100 health. The round ends when one robot is
+left, or after 3000 ticks (`+t`), or when the clock at the bottom right runs out (3 minutes, or `+m 2:30`); the most
+points win: 10 for each hit landed, 50 for each robot destroyed, 25 for surviving and 50 more for being the last one
+left. A robot that only hides can't win.
+
+Nor can it hide for long. The Ministry of Engagement watches for a robot that keeps to one place, landing no hits:
+after about 300 ticks it sounds the air-raid siren, names the robot in the panel, and hovers crosshairs over the
+zone the robot kept to; 60 ticks later the crosshairs fire on it, four times, each shot flashing first. A robot that
+drives out of the zone escapes; one that stays is hit, and the Ministry comes for it sooner next time. Robots are
+told of the warning ([docs/robots.md](docs/robots.md)). `+n` leaves the Ministry out.
 The random seed (`+s`) decides the order of turns and where each robot starts, so the same robots, arena and seed give
 the same battle, on Panos and on the host alike, as far as both go: the clock is real time, and the host has none.

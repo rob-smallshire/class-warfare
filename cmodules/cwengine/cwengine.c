@@ -3,16 +3,19 @@
 // bullets, moves them, works out what a robot senses, and, when the game is drawn, tells the host's sprite code
 // (src/beebsprites.c) where everything is each tick.
 //
-//   cwengine.reset(walls)                 a new battle: walls, 1024 bytes, a row of 32 cells at a time, 1 for a wall
+//   cwengine.reset(walls, seed=1, ministry=True)   a new battle: walls, 1024 bytes, a row of 32 cells at a time, 1 for
+//                                         a wall; seed for the Ministry's random choices; and whether it intervenes
 //   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels, its turret facing as its hull;
 //                                         colour for its bullets
-//   cwengine.sense(n) -> (x, y, heading, turret, health, gun, bumped, hurt, ahead, seen)
+//   cwengine.sense(n) -> (x, y, heading, turret, health, gun, bumped, hurt, ahead, seen, warning)
 //                                         what robot n knows, as docs/robots.md has it; bumped and hurt start
 //                                         again from False
 //   cwengine.orders(n, speed, turning, turret_turning)   its standing orders, brought into range
 //   cwengine.fire(n) -> bool              a bullet from robot n's turret, if its gun is ready
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
-//   cwengine.state(n) -> (alive, health, shots, hits)
+//   cwengine.state(n) -> (alive, health, shots, hits, kills, bombed)   bombed: by the Ministry, times hit
+//   cwengine.ministry() -> operations * 256 + phase * 16 + robot   the Ministry's operations done; the one going on:
+//                                         phase 0 none, 1 warning, 2 bombing; and the robot it is against
 //   cwengine.alive() -> count
 //   cwengine.display(on, seconds=0)       whether to send moves to the host (built with the sprites module only),
 //                                         and the time the battle may last, which the host's clock shows
@@ -27,6 +30,15 @@
 // engine had them a tick before. A bullet that hits something is sent to where it hit, to vanish there, and the
 // sparks of the hit, and the robot's going if it was its last, are sent a tick later, when the bullet gets there.
 // With each tick's moves the host is asked for the weightiest of its sounds: a shot, a hit, a robot destroyed.
+//
+// The Ministry of Engagement. A robot that stays within ZONE pixels of one place for its idle limit of ticks, landing
+// no hit, is warned: the Ministry marks the zone it kept to, a circle ZONE pixels round the place, for WARNING_TICKS,
+// with a siren and crosshairs hovering over it. Then the crosshairs fire, BOMBS times: each time they hold still for
+// AIM_TICKS, flashing for the last AIM_FLASH, and strike what is under them, taking BOMB_DAMAGE from every robot
+// within BOMB_REACH of their middle; first on the zone's middle, then anywhere within CROSS_RANGE of it. A robot that
+// leaves the zone escapes; the crosshairs fire on the zone all the same. One operation at a time; a robot's idle limit shortens
+// each time it stays to be hit. Every robot is told of the warning (sense's warning: (x, y, radius,
+// ticks to the bombs), or None, radius ZONE + BOMB_REACH: how far from (x, y) a bomb may reach).
 //
 // All in integers, with the same tables everywhere, so that a battle goes the same on the host as on Panos.
 
@@ -63,6 +75,26 @@
 #define HIT 7
 #define MIN_FIELDS 3
 
+// The Ministry of Engagement
+#define ZONE 24             // a zone's radius, in pixels
+static const int idle_limits[] = { 300, 200, 120 };    // ticks idle before a warning: bombed (hit) never, once, more
+#define WARNING_TICKS 60
+#define BOMBS 4
+#define AIM_TICKS 6
+#define AIM_FLASH 3
+#define BOMB_REACH 16
+#define BOMB_DAMAGE 20
+#define CROSS_STEP 5        // the crosshairs hover, at most this far in x and y a tick...
+#define CROSS_RANGE 16      // ...within this far of the zone's middle
+#define CROSS_DOTS 12
+#if MICROPY_PY_SPRITES
+static const signed char cross_dots[CROSS_DOTS][2] = {      // the crosshairs' dots' middles, from theirs
+    { -7, 0 }, { -4, 0 }, { 4, 0 }, { 7, 0 }, { 0, -7 }, { 0, -4 }, { 0, 4 }, { 0, 7 },
+    { -5, -5 }, { 5, -5 }, { -5, 5 }, { 5, 5 },
+};
+#endif
+enum { MINISTRY_NONE, MINISTRY_WARNING, MINISTRY_BOMBING };
+
 // 16 sin(i pi / 128) for a quarter turn, rounded; and 128 atan(r / 64) / pi
 static const signed char sin16_quarter[65] = {
     0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11,
@@ -81,8 +113,12 @@ typedef struct {
     int turret;             // the turret's, gun and radar, the same way
     int health, gun, speed, turning, turret_turning;
     int bumped, hurt, alive;
-    int shots, hits;
+    int shots, hits, kills;
     int colour;
+    int ax16, ay16;         // where it has kept near, for the Ministry
+    int idle;               // ticks it has kept near there, landing no hit
+    int landed;             // landed a hit this tick
+    int bombed;             // the Ministry's operations against it that hit it
     int visible;            // drawn: alive, as of a tick before
     int shown_health;       // health as of a tick before, for the scores
 } body_t;
@@ -112,6 +148,18 @@ static int displaying;
 static int next_slot;       // where to look for a free bullet first: slots are used in turn
 static blast_t blasts[BLASTS];
 static int blast_count;
+static struct {
+    int on;                 // the Ministry intervenes at all
+    int phase;
+    int target;             // the robot it is against
+    int x, y;               // the zone's middle, in pixels
+    int ticks;              // to the firing, warning; to the next shot, firing
+    int bombs;              // left to drop
+    int cx, cy;             // the crosshairs' middle
+    int hit;                // a bomb has hit the robot it is against
+    int operations;         // done, this battle
+    unsigned long random;
+} ministry;
 #if MICROPY_PY_SPRITES
 static blast_t due_blasts[BLASTS];
 static int due_count;
@@ -119,6 +167,8 @@ static long fields_left;    // of the time the battle may last, as the host's cl
 static int sent_health[MAX_BODIES];
 static unsigned last_field;
 static int next_spark;
+static int shown_phase;     // the Ministry's phase, as the host was last told
+static int flash;
 #endif
 
 static int sin16(int heading) {
@@ -157,6 +207,12 @@ static int atan2_256(int north, int east) {
         a = 256 - a;
     }
     return a & 255;
+}
+
+// The Ministry's random numbers, 0 to n - 1: the game's own generator (classwar.py's Random), the same everywhere
+static int below(int n) {
+    ministry.random = (ministry.random * 1103515245UL + 12345UL) & 0x7FFFFFFFUL;
+    return (int)((ministry.random >> 8) % (unsigned long)n);
 }
 
 static int isqrt(int n) {
@@ -221,7 +277,8 @@ static body_t *get_body(mp_obj_t n_in) {
     return &bodies[n];
 }
 
-static mp_obj_t cw_reset(mp_obj_t walls_in) {
+static mp_obj_t cw_reset(size_t n_args, const mp_obj_t *args) {
+    mp_obj_t walls_in = args[0];
     mp_buffer_info_t info;
     int i;
     mp_get_buffer_raise(walls_in, &info, MP_BUFFER_READ);
@@ -242,9 +299,16 @@ static mp_obj_t cw_reset(mp_obj_t walls_in) {
     due_count = 0;
     #endif
     displaying = 0;
+    ministry.on = n_args > 2 ? mp_obj_is_true(args[2]) : 1;
+    ministry.phase = MINISTRY_NONE;
+    ministry.operations = 0;
+    ministry.random = (unsigned long)(n_args > 1 ? mp_obj_get_int(args[1]) : 1) & 0x7FFFFFFFUL;
+    #if MICROPY_PY_SPRITES
+    shown_phase = MINISTRY_NONE;
+    #endif
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_1(cw_reset_obj, cw_reset);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_reset_obj, 1, 3, cw_reset);
 
 static int cell_wall(int c, int r) {
     return c < 0 || c >= COLS || r < 0 || r >= ROWS || walls[r * COLS + c];
@@ -339,6 +403,12 @@ static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body->shown_health = HEALTH;
     body->shots = 0;
     body->hits = 0;
+    body->kills = 0;
+    body->ax16 = body->x16;
+    body->ay16 = body->y16;
+    body->idle = 0;
+    body->landed = 0;
+    body->bombed = 0;
     return MP_OBJ_NEW_SMALL_INT(body_count++);
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_add_obj, 4, 4, cw_add);
@@ -348,7 +418,7 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
     int n = body - bodies;
     int ahead, x16, y16, sx, sy, i, j, dx, dy, distance, bearing;
     int seen_distance[MAX_BODIES], seen_bearing[MAX_BODIES], seen_count = 0;
-    mp_obj_t items[10], pair[2], seen[MAX_BODIES];
+    mp_obj_t items[11], pair[2], seen[MAX_BODIES], warning[4];
 
     // Ahead: how far it could drive straight on, in steps of 4 pixels
     sx = cos16(body->heading) * 4;
@@ -406,9 +476,17 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
     items[7] = mp_obj_new_bool(body->hurt);
     items[8] = MP_OBJ_NEW_SMALL_INT(ahead);
     items[9] = mp_obj_new_list(seen_count, seen);
+    items[10] = mp_const_none;
+    if (ministry.phase != MINISTRY_NONE) {
+        warning[0] = MP_OBJ_NEW_SMALL_INT(ministry.x);
+        warning[1] = MP_OBJ_NEW_SMALL_INT(ministry.y);
+        warning[2] = MP_OBJ_NEW_SMALL_INT(ZONE + BOMB_REACH);     // where a bomb may reach
+        warning[3] = MP_OBJ_NEW_SMALL_INT(ministry.phase == MINISTRY_WARNING ? ministry.ticks : 0);
+        items[10] = mp_obj_new_tuple(4, warning);
+    }
     body->bumped = 0;
     body->hurt = 0;
-    return mp_obj_new_tuple(10, items);
+    return mp_obj_new_tuple(11, items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_sense_obj, cw_sense);
 
@@ -470,6 +548,119 @@ static mp_obj_t cw_fire(mp_obj_t n_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_fire_obj, cw_fire);
 
+// A point within RADIUS pixels of (x, y), at random, into *px and *py
+static void within(int x, int y, int radius, int *px, int *py) {
+    int dx, dy;
+    do {
+        dx = below(2 * radius + 1) - radius;
+        dy = below(2 * radius + 1) - radius;
+    } while (dx * dx + dy * dy > radius * radius);
+    *px = x + dx;
+    *py = y + dy;
+}
+
+static void bomb(int x, int y) {
+    body_t *body;
+    int i, dx, dy;
+    for (i = 0; i < body_count; i++) {
+        body = &bodies[i];
+        dx = (body->x16 >> 4) - x;
+        dy = (body->y16 >> 4) - y;
+        if (body->alive && dx * dx + dy * dy <= BOMB_REACH * BOMB_REACH) {
+            body->health -= BOMB_DAMAGE;
+            body->hurt = 1;
+            ministry.hit |= i == ministry.target;
+            if (body->health <= 0) {
+                body->health = 0;
+                body->alive = 0;
+            }
+        }
+    }
+    if (displaying && blast_count < BLASTS) {
+        blasts[blast_count].x = x;
+        blasts[blast_count].y = y;
+        blasts[blast_count].big = 1;
+        blast_count++;
+    }
+}
+
+// The Ministry's tick: each robot's idleness, and the operation, if there is one, a tick on; or one begun
+static void ministry_step(void) {
+    body_t *body;
+    int i, dx, dy, x, y, limit, worst = -1, worst_over = 0;
+    for (i = 0; i < body_count; i++) {
+        body = &bodies[i];
+        if (!body->alive) {
+            continue;
+        }
+        dx = (body->x16 - body->ax16) >> 4;
+        dy = (body->y16 - body->ay16) >> 4;
+        if (body->landed || dx * dx + dy * dy > ZONE * ZONE) {
+            body->ax16 = body->x16;
+            body->ay16 = body->y16;
+            body->idle = 0;
+            body->landed = 0;
+        } else {
+            body->idle++;
+        }
+        limit = idle_limits[body->bombed < 2 ? body->bombed : 2];
+        if (body->idle - limit >= worst_over) {
+            if (worst < 0 || body->idle - limit > worst_over) {
+                worst = i;
+                worst_over = body->idle - limit;
+            }
+        }
+    }
+    switch (ministry.phase) {
+    case MINISTRY_NONE:
+        if (worst >= 0) {
+            body = &bodies[worst];
+            ministry.phase = MINISTRY_WARNING;
+            ministry.target = worst;
+            ministry.x = ministry.cx = body->ax16 >> 4;
+            ministry.y = ministry.cy = body->ay16 >> 4;
+            ministry.ticks = WARNING_TICKS;
+            ministry.hit = 0;
+        }
+        break;
+    case MINISTRY_WARNING:
+        // The crosshairs wander over the zone, then go to its middle to fire
+        x = ministry.cx + below(2 * CROSS_STEP + 1) - CROSS_STEP;
+        y = ministry.cy + below(2 * CROSS_STEP + 1) - CROSS_STEP;
+        dx = x - ministry.x;
+        dy = y - ministry.y;
+        if (dx * dx + dy * dy <= CROSS_RANGE * CROSS_RANGE) {
+            ministry.cx = x;
+            ministry.cy = y;
+        }
+        if (--ministry.ticks == 0) {
+            ministry.phase = MINISTRY_BOMBING;
+            ministry.bombs = BOMBS;
+            ministry.cx = ministry.x;
+            ministry.cy = ministry.y;
+            ministry.ticks = AIM_TICKS;
+        }
+        break;
+    case MINISTRY_BOMBING:
+        if (--ministry.ticks > 0) {
+            break;
+        }
+        bomb(ministry.cx, ministry.cy);
+        ministry.ticks = AIM_TICKS;
+        within(ministry.x, ministry.y, CROSS_RANGE, &ministry.cx, &ministry.cy);    // the next aim
+        if (--ministry.bombs == 0) {
+            body = &bodies[ministry.target];
+            body->bombed += ministry.hit;
+            body->idle = 0;
+            body->ax16 = body->x16;
+            body->ay16 = body->y16;
+            ministry.phase = MINISTRY_NONE;
+            ministry.operations++;
+        }
+        break;
+    }
+}
+
 static mp_obj_t cw_step(void) {
     int i, j, x16, y16, hit = HIT * 16;
     body_t *body;
@@ -516,9 +707,11 @@ static mp_obj_t cw_step(void) {
             body->health -= DAMAGE;
             body->hurt = 1;
             bodies[bullet->owner].hits++;
+            bodies[bullet->owner].landed = 1;
             if (body->health <= 0) {
                 body->health = 0;
                 body->alive = 0;
+                bodies[bullet->owner].kills++;
             }
             if (displaying && blast_count < BLASTS) {
                 blasts[blast_count].x = bullet->x16 >> 4;
@@ -530,20 +723,31 @@ static mp_obj_t cw_step(void) {
         bullet->owner = -1;
         bullet->ended = displaying;
     }
+    if (ministry.on) {
+        ministry_step();
+    }
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(cw_step_obj, cw_step);
 
 static mp_obj_t cw_state(mp_obj_t n_in) {
     body_t *body = get_body(n_in);
-    mp_obj_t items[4];
+    mp_obj_t items[6];
     items[0] = mp_obj_new_bool(body->alive);
     items[1] = MP_OBJ_NEW_SMALL_INT(body->health);
     items[2] = MP_OBJ_NEW_SMALL_INT(body->shots);
     items[3] = MP_OBJ_NEW_SMALL_INT(body->hits);
-    return mp_obj_new_tuple(4, items);
+    items[4] = MP_OBJ_NEW_SMALL_INT(body->kills);
+    items[5] = MP_OBJ_NEW_SMALL_INT(body->bombed);
+    return mp_obj_new_tuple(6, items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_state_obj, cw_state);
+
+static mp_obj_t cw_ministry(void) {
+    return MP_OBJ_NEW_SMALL_INT(ministry.operations * 256 + ministry.phase * 16
+                                + (ministry.phase ? ministry.target : 0));
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_ministry_obj, cw_ministry);
 
 static mp_obj_t cw_alive(void) {
     int i, count = 0;
@@ -567,7 +771,7 @@ static void check(int status) {
 #define BIG_SPARK_REACH 24
 #define BIG_SPARK_FIELDS 48
 
-static struct bs_target entries[MAX_BULLETS * 2 + BLASTS * SPARKS * 2];
+static struct bs_target entries[MAX_BULLETS * 2 + BLASTS * SPARKS * 2 + CROSS_DOTS];
 
 static int clamp_int(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
@@ -664,6 +868,27 @@ static void send_places(int flags, int jump) {
                          k % 2 ? 1 : 2, fields, 0, 1);
         }
     }
+    // The Ministry's crosshairs: hovering while it warns, in two colours by turns; then still, flashing on and off
+    // before each shot; hidden between operations
+    if (ministry.phase != MINISTRY_NONE || shown_phase != MINISTRY_NONE) {
+        flash = !flash;
+        for (k = 0; k < CROSS_DOTS; k++) {
+            struct bs_target *entry = bullet_entry(&count, MAX_BULLETS + SPARKS + k,
+                                                   ministry.cx + cross_dots[k][0] - 1,
+                                                   ministry.cy + cross_dots[k][1] - 1, flash ? 3 : 2, 0,
+                                                   shown_phase == MINISTRY_NONE, 0);
+            entry->hidden = ministry.phase == MINISTRY_NONE
+                || (ministry.phase == MINISTRY_BOMBING && ministry.ticks <= AIM_FLASH && flash);
+        }
+    }
+    if (ministry.phase != shown_phase) {
+        if (ministry.phase == MINISTRY_WARNING) {
+            check(bs_sound(BS_SOUND_SIREN));
+        } else if (shown_phase == MINISTRY_WARNING) {
+            check(bs_sound(BS_SOUND_SIREN_OFF));
+        }
+        shown_phase = ministry.phase;
+    }
     for (i = 0; i < blast_count; i++) {
         due_blasts[i] = blasts[i];
     }
@@ -740,6 +965,7 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_step), MP_ROM_PTR(&cw_step_obj) },
     { MP_ROM_QSTR(MP_QSTR_state), MP_ROM_PTR(&cw_state_obj) },
     { MP_ROM_QSTR(MP_QSTR_alive), MP_ROM_PTR(&cw_alive_obj) },
+    { MP_ROM_QSTR(MP_QSTR_ministry), MP_ROM_PTR(&cw_ministry_obj) },
     { MP_ROM_QSTR(MP_QSTR_display), MP_ROM_PTR(&cw_display_obj) },
     { MP_ROM_QSTR(MP_QSTR_show), MP_ROM_PTR(&cw_show_obj) },
     { MP_ROM_QSTR(MP_QSTR_arena_vdu), MP_ROM_PTR(&cw_arena_vdu_obj) },

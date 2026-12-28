@@ -36,7 +36,7 @@
 #define BS_WINDOW 16
 #define BS_MAX_X 300
 #define BS_MAX_Y 240
-#define BS_BULLETS 32
+#define BS_BULLETS 44        /* the game's: 24 shells, 8 sparks, 12 for the Ministry's crosshair */
 #define BS_BULLET_MAX_X 318   /* bullets are 2 by 2 pixels */
 #define BS_BULLET_MAX_Y 254
 
@@ -139,17 +139,25 @@ int bs_picture(const unsigned char *operations, unsigned length);
 /* The same in pieces, split anywhere: MORE 0 for the first, 1 for each after it */
 int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 
-/* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a tank destroyed), Acornsoft Planetoid's.
- * One that would cut a weightier one short, still playing, is not played. BS_SOUND_QUIET silences the engines,
- * which the host plays by itself while it moves the tanks: the three that moved most recently each rumble on a
- * tone channel (bs_stop sends it). 0, or a negative code. */
+/* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a tank destroyed), its own effects on the
+ * noise channel. One that would cut a weightier one short, still playing, is not played. BS_SOUND_QUIET silences
+ * everything, the siren and the engines too, which the host plays by itself while it moves the tanks: the three
+ * that moved most recently each rumble on a tone channel (bs_stop sends it). 0, or a negative code. */
 #define BS_SOUND_SHOT 0
 #define BS_SOUND_HIT 1
 #define BS_SOUND_BOOM 2
 #define BS_SOUND_QUIET 3
 #define BS_SOUND_OFF 4     /* all sound off, the engines too, and what is playing stopped */
 #define BS_SOUND_ON 5      /* all sound on again, as it is to begin with */
+#define BS_SOUND_SIREN 6   /* the air-raid siren, wailing on tone channel 0, which an engine gives up, until... */
+#define BS_SOUND_SIREN_OFF 7   /* ...this */
 int bs_sound(int sound);
+
+/* Text in the panel at the right, drawn by the host as it draws the scores, without the MOS: WORDS, LENGTH
+ * characters, 32 to 126, from text column COLUMN, 32 to 39, of ROW, 0 to 31, in COLOUR, 0 to 3, on black; any past
+ * column 39 left out. At most BS_TEXT_MAX characters. 0, or a negative code. */
+#define BS_TEXT_MAX 8
+int bs_text(int column, int row, int colour, const char *words, int length);
 
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);

@@ -47,6 +47,7 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 | `bumped` | whether it ran into a wall or a robot since its last turn |
 | `hurt` | whether a bullet hit it since its last turn |
 | `tick` | the tick it is |
+| `warning` | the Ministry of Engagement's warning, or `None`: `(x, y, radius, ticks)`, its crosshairs about to fire within `radius` pixels of `(x, y)`, in `ticks` ticks (0 once they are firing) |
 
 The radar sees 16 256ths of a turn either side of the turret, 45 degrees in all, up to 240 pixels, and not through
 walls. `self.wall(x, y)` says whether there is a wall at a pixel of the arena. Walls are whole cells of 8 pixels, a
@@ -62,6 +63,19 @@ walls. `self.wall(x, y)` says whether there is a wall at a pixel of the arena. W
 | `self.fire()` | a bullet, now, the way the turret faces, if `gun` is 0; then the gun takes 8 ticks to load |
 
 Orders out of range are brought into it. A bullet flies 4 pixels a tick until it hits a wall or a robot.
+
+`self.threatened()` says whether the robot is within the warning's radius, where a shot may reach it, and
+`self.escape()` gives orders to drive on out, straight ahead and turning at walls; a robot can do better, of course.
+
+## Scores, and the Ministry of Engagement
+
+A round is won on points: 10 for each hit landed, 50 for each robot destroyed by its shells, 25 for surviving and 50
+more for being the last one left. A robot that stays within 24 pixels of one place for 300 ticks without landing a
+hit is warned (every robot sees `warning`): the Ministry's crosshairs hover over the zone, a circle of 24 pixels
+round where it has kept to, for 60 ticks; then they fire, 4 times, 6 ticks apart, first at the middle of the zone and
+then anywhere within 16 pixels of it, each shot taking 20 health from every robot within 16 pixels of where it
+lands. The shots score for no one. A robot hit by them is warned sooner the next time: after 200 ticks, then 120.
+Landing a hit, or driving more than 24 pixels, starts the count again. The Ministry deals with one robot at a time.
 
 ## When a robot goes wrong
 

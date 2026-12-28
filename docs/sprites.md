@@ -72,9 +72,13 @@ are 64ths of a turn, anticlockwise from east (0) through north (16).
 | `sprites.status()` | `(fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)` |
 | `sprites.screen()`, `sprites.forget()` | after the screen moves, or is cleared |
 
-At 25 frames a second the host has time for six tanks moving and turning, and 32 bullets. The game uses 24 for
+At 25 frames a second the host has time for six tanks moving and turning, and 44 bullets. The game uses 24 for
 its shells, which it sends a target each tick, as it does the tanks, so that a shell is drawn where it was a tick
-before, as the tanks are, and vanishes where it hit; and 8 for the sparks of a hit, which fly out from where the
-shell hit and vanish.
+before, as the tanks are, and vanishes where it hit; 8 for the sparks of a hit, which fly out from where the
+shell hit and vanish; and 12 for the dots of the Ministry of Engagement's crosshairs. (An entry carries a bullet's
+number in 5 bits, so a flag in a targets call's first byte says that its bullets are numbered from 32.)
+
+`sprites.text(column, row, colour, words)` draws up to 8 characters in the panel, as the host draws the scores, and
+`sprites.sound` passes the host the sounds it makes itself, the siren among them (`include/beebsprites.h`).
 
 `examples/sprites_demo.py` has six tanks circling and firing.

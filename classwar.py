@@ -10,6 +10,7 @@
 #     micropy classwar-mpy +m 2:30 ...                     rounds of at most 2 minutes 30 seconds (or +m 2: 2 minutes)
 #     micropy classwar-mpy +t 100 +T ...                   at most 100 ticks, timing the game's parts
 #     micropy classwar-mpy +b ...                          one round, then back to Panos without waiting for a key
+#     micropy classwar-mpy +n ...                          no Ministry of Engagement: robots may sit still unbombed
 #
 # Choosing, UP and DOWN move, SPACE takes a robot or leaves it out, LEFT and RIGHT change the arena, RETURN starts the
 # round, and ESCAPE goes back to Panos, to edit a robot. Q turns the sound off and on, choosing or in a round. In a
@@ -42,6 +43,17 @@ COLS = ROWS = 32                # the arena: 256 pixels square, at the screen's 
 TICKS = 3000                    # the longest battle
 SECONDS = 180                   # and the longest shown, which the clock counts down
 MAX_ROBOTS = 6                  # three colours, two designs
+
+# The score: each hit landed, each robot destroyed (by its shells: the Ministry's bombs score for no one), and
+# surviving, and being the last left. The highest wins.
+POINTS_HIT = 10
+POINTS_KILL = 50
+POINTS_ALIVE = 25
+POINTS_LAST = 50
+
+# The Ministry of Engagement, in cwengine: its notice in the panel's rows 27 to 29, where the arena's name is
+MINISTRY_WARNING = 1
+MINISTRY_BOMBING = 2
 
 # Arenas are files, in the directory arenas beside the game: see Arena, and arenas/pillars.arn.
 DEFAULT_ARENA = "pillars"
@@ -79,6 +91,7 @@ class Robot:
     """What a robot is given. Subclass it, and give it a think(self) method; see docs/robots.md."""
 
     name = None
+    warning = None
 
     def think(self):
         pass
@@ -86,6 +99,18 @@ class Robot:
     def fire(self):
         """Fire a bullet the way the turret faces, if the gun is ready (self.gun is 0)."""
         self._fire = True
+
+    def threatened(self):
+        """Whether the Ministry of Engagement's bombs may reach this robot where it is: see self.warning."""
+        if self.warning is None:
+            return False
+        x, y, radius, ticks = self.warning
+        return (self.x - x) * (self.x - x) + (self.y - y) * (self.y - y) <= radius * radius
+
+    def escape(self):
+        """Orders to drive on out of the Ministry's zone: straight ahead, turning at walls."""
+        self.speed = 3
+        self.turning = 8 if self.ahead < 20 or self.bumped else 0
 
     def wall(self, x, y):
         """Whether there is a wall at the pixel (x, y) of the arena."""
@@ -187,7 +212,7 @@ class Arena:
 
 
 class Game:
-    def __init__(self, classes, arena, seed, screen=None):
+    def __init__(self, classes, arena, seed, screen=None, ministry=True):
         self.random = Random(seed)
         self.seed = seed
         self.arena = arena
@@ -195,7 +220,7 @@ class Game:
         self.walls = arena.walls
         if len(classes) > len(arena.starts):
             raise ValueError("%s has starts for %d robots" % (arena.name, len(arena.starts)))
-        cwengine.reset(self.walls)
+        cwengine.reset(self.walls, seed, ministry)
         size = COLS * CELL
         starts = arena.starts[:(len(classes) + 1) & ~1]   # the first pairs: as many as the robots, or one more
         self.random.shuffle(starts)
@@ -222,7 +247,7 @@ class Game:
     def think(self, body):
         robot = body.robot
         (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hurt,
-         robot.ahead, robot.seen) = cwengine.sense(body.index)
+         robot.ahead, robot.seen, robot.warning) = cwengine.sense(body.index)
         robot.tick = self.tick
         robot._fire = False
         try:
@@ -242,6 +267,8 @@ class Game:
         self.ticks = []
         self.begun = centiseconds()
         state = cwengine.state
+        ministry = cwengine.ministry
+        notice = 0
         last = 1 if len(self.bodies) > 1 else 0     # one robot alone runs until the time is up, for trying it
         while self.tick < ticks and cwengine.alive() > last:
             if not self.round:
@@ -258,6 +285,9 @@ class Game:
             if self.screen:
                 if not cwengine.show():                 # the host shows the tick, and health as it changes
                     break                               # the time up
+                if ministry() != notice:
+                    notice = ministry()
+                    self.screen.notice(notice, self)
                 key = beeb.inkey(0)
                 if key == KEY_ESCAPE:
                     self.stopped = True
@@ -277,8 +307,25 @@ class Game:
 
     def result(self):
         for body in self.bodies:
-            body.alive, body.health, body.shots, body.hits = cwengine.state(body.index)
-        return sorted(self.bodies, key=lambda body: (body.alive, body.health), reverse=True)
+            body.alive, body.health, body.shots, body.hits, body.kills, body.bombed = cwengine.state(body.index)
+        self.operations = cwengine.ministry() // 256
+        alive = sum(1 for body in self.bodies if body.alive)
+        for body in self.bodies:
+            body.points = body.hits * POINTS_HIT + body.kills * POINTS_KILL
+            if body.alive:
+                body.points += POINTS_ALIVE + (POINTS_LAST if alive == 1 and len(self.bodies) > 1 else 0)
+        return sorted(self.bodies, key=lambda body: (body.points, body.alive, body.health), reverse=True)
+
+
+def winner(ranked):
+    """The robot with the most points, or None if two share them"""
+    if len(ranked) > 1 and ranked[0].points > ranked[1].points:
+        return ranked[0]
+    return None
+
+
+def centred(words, width=8):
+    return ("%" + "-%ds" % width) % (" " * ((width - len(words)) // 2) + words)
 
 
 class Screen:
@@ -480,6 +527,21 @@ class Screen:
         cwengine.display(True, seconds)
         beeb.osbyte(15, 1)              # no key typed while it was made ready
 
+    def notice(self, phase_robot, game):
+        """The Ministry's notice in the panel, rows 27 to 29, for cwengine.ministry()'s PHASE_ROBOT; or, with none,
+        the arena's name back"""
+        phase, index = phase_robot // 16 % 16, phase_robot % 16
+        if phase:
+            body = game.bodies[index]
+            sprites.text(32, 27, WALL_COLOUR, "MINISTRY")
+            sprites.text(32, 28, colours(index)[1], centred(body.name[:8]))
+            sprites.text(32, 29, TEXT_COLOUR, "MOVE ON!" if phase == MINISTRY_WARNING else "BOMBING!")
+        else:
+            lines = name_lines(game.arena.name, 8)[:2]
+            for row in range(2):
+                sprites.text(32, 27 + row, WALL_COLOUR, centred(lines[row] if row < len(lines) else ""))
+            sprites.text(32, 29, TEXT_COLOUR, " " * 8)
+
     def finish(self):
         cwengine.display(False)
         self.status = sprites.status()
@@ -492,18 +554,25 @@ class Screen:
         self.clear(0, 0, 31, 31)
         self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else "Round over")
         self.text(1, 2, TEXT_COLOUR, "%s, %d ticks" % (game.arena_name, game.tick))
-        self.text(1, 4, TEXT_COLOUR, "          health shots hits")
+        self.text(0, 4, TEXT_COLOUR, "         score hits kills health")
         row = 5
         for body in ranked:
             ink = colours(body.index)[1]
-            self.text(1, row, ink, "%-9s %6d %5d %4d" % (body.name[:9], body.health, body.shots, body.hits))
+            self.text(0, row, ink, "%-9s%6d%5d%6d%7s" % (body.name[:9], body.points, body.hits, body.kills,
+                                                         body.health if body.alive else "out"))
             row += 1
             if body.broken:
                 self.text(3, row, ink, body.broken[:28])
                 row += 1
-        alive = [body for body in ranked if body.alive]
-        if len(alive) == 1 and len(ranked) > 1:
-            self.text(1, row + 1, colours(alive[0].index)[1], "%s wins" % alive[0].name)
+        best = winner(ranked)
+        if best:
+            self.text(1, row + 1, colours(best.index)[1], "%s wins" % best.name)
+        elif len(ranked) > 1:
+            self.text(1, row + 1, TEXT_COLOUR, "A draw")
+        raids = game.operations
+        if raids:
+            self.text(1, row + 3, WALL_COLOUR, "The Ministry of Engagement")
+            self.text(1, row + 4, WALL_COLOUR, "bombed %d zone%s" % (raids, "" if raids == 1 else "s"))
         for i, words in enumerate(again):
             self.text(1, 29 + i, TEXT_COLOUR, words)
         beeb.osbyte(15, 1)              # no key typed in the round
@@ -606,6 +675,7 @@ def main(argv):
     seconds = SECONDS
     timing = False
     once = False
+    ministry = True
     names = []
     i = 0
     while i < len(args):
@@ -630,6 +700,9 @@ def main(argv):
             i += 1
         elif args[i] == "-b":
             once = True
+            i += 1
+        elif args[i] == "-n":
+            ministry = False
             i += 1
         else:
             names.append(args[i])
@@ -699,7 +772,7 @@ def main(argv):
             screen = Screen()
             screen.open()
         try:
-            game = Game(classes, arenas[arena], seed, screen)
+            game = Game(classes, arenas[arena], seed, screen, ministry)
             ranked = game.play(ticks, timing, seconds)
         except ValueError as e:
             print("classwar: %s" % e)
@@ -733,7 +806,7 @@ def main(argv):
                         raise
                     message = "%s: %s" % (type(e).__name__, e)
                     continue
-                game = Game(classes, arenas[arena], seed + rounds, screen)
+                game = Game(classes, arenas[arena], seed + rounds, screen, ministry)
                 ranked = game.play(ticks, timing, seconds)
                 rounds += 1
                 again = ["SPACE      choose again"] if choosing else \
@@ -763,10 +836,16 @@ def main(argv):
         print("%d ticks a second" % (game.tick * 100 // max(1, game.ended - game.begun)))
     for body in ranked:
         note = " (%s)" % body.broken if body.broken else ""
-        print("%-9s health %3d, %d shots, %d hits%s" % (body.name, body.health, body.shots, body.hits, note))
-    alive = [body for body in ranked if body.alive]
-    if len(alive) == 1 and len(ranked) > 1:
-        print("%s wins" % alive[0].name)
+        bombed = ", bombed %d" % body.bombed if body.bombed else ""
+        print("%-9s %3d points: health %3d, %d shots, %d hits, %d kills%s%s" % (
+            body.name, body.points, body.health, body.shots, body.hits, body.kills, bombed, note))
+    best = winner(ranked)
+    if best:
+        print("%s wins" % best.name)
+    elif len(ranked) > 1:
+        print("a draw")
+    if game.operations:
+        print("the Ministry of Engagement bombed %d zone%s" % (game.operations, "" if game.operations == 1 else "s"))
 
 
 main(sys.argv)

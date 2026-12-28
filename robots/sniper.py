@@ -1,5 +1,5 @@
 # Sniper: keeps still, sweeping its turret slowly back and forth, and fires only at a robot almost exactly ahead of
-# the gun. When hit, it moves away.
+# the gun. When hit, it moves away; and it leaves when the Ministry of Engagement threatens to bomb it.
 
 class Sniper(Robot):
     def __init__(self):
@@ -9,6 +9,10 @@ class Sniper(Robot):
     def think(self):
         if self.start is None:
             self.start = self.turret
+        if self.threatened():
+            self.escape()
+            return
+        self.turning = 0
         self.speed = 2 if self.hurt else 0
         if self.seen:
             distance, bearing = self.seen[0]

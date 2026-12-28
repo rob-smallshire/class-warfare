@@ -27,6 +27,7 @@ CALL_INIT, CALL_TANK, CALL_FORGET, CALL_CHECKSUM, CALL_TARGETS, CALL_FIELD = (BA
 CALL_RATE, CALL_FIRE, CALL_AREA, CALL_SCORES, CALL_CLOCK = BASE + 21, BASE + 24, BASE + 27, BASE + 30, BASE + 33
 CALL_PICTURE = BASE + 36
 CALL_SOUND = BASE + 39
+CALL_TEXT = BASE + 42
 BLOCK = 0x0600
 STUB = 0x0700
 FIELD_CYCLES = 40000
@@ -136,8 +137,8 @@ class Host:
     def byte(self, label):
         return self.memory.main[self.labels[label]]
 
-    def targets(self, entries, tick=False, bullets=False):
-        block = [len(entries) | (0x80 if tick else 0) | (0x40 if bullets else 0)]
+    def targets(self, entries, tick=False, bullets=False, bank=False):
+        block = [len(entries) | (0x80 if tick else 0) | (0x40 if bullets else 0) | (0x20 if bank else 0)]
         for sprite, x, y, hull, turret, fields, flags in entries:
             block += [sprite | (0x80 if x & 0x100 else 0) | flags, x & 0xFF, y, hull, turret, fields]
         self.call(CALL_TARGETS, block)
@@ -311,6 +312,17 @@ def main():
     cycles = host.call(CALL_SCORES, [6] + health)
     hud_as_expected(health, 120, "a tank out")
     print(f"     scores with a bar and an x to draw: {cycles} cycles")
+
+    # Text in the panel: in its colour, from its column, and nothing past column 39
+    for column, row, colour, words in ((32, 27, 3, "MINISTRY"), (33, 28, 1, "Sniper"), (36, 29, 2, "BOMBING!")):
+        before = bytearray(host.memory.shadow)
+        cycles = host.call(CALL_TEXT, [column, row, colour, len(words)] + [ord(ch) for ch in words])
+        expected = bytearray(before)
+        for i, ch in enumerate(words[:40 - column]):
+            put_char(expected, column + i, row, ord(ch), COLOUR_BYTES[colour])
+        wrong = sum(a != b for a, b in zip(host.memory.shadow, expected))
+        check(wrong == 0, f"text {words!r} at column {column}, row {row}, colour {colour}: as the model draws it "
+              f"({wrong} bytes differ; {cycles} cycles)")
     clock(99 * 60 + 59)
     hud_as_expected(health, 99 * 60 + 59, "99m59s")
     clock(2)
@@ -462,6 +474,42 @@ def main():
     fading = volumes[:volumes.index(15)] if 15 in volumes else volumes
     check(volumes and volumes[-1] == 15 and fading[-1] > 8,
           f"stopped, it fades to silence: {volumes[-10:]}")
+    # The siren: channel 0 taken from its engine, loud, its period sweeping between its limits; the engines on the
+    # other channels; then channel 0 silent, and an engine's again
+    host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(3)])
+    fields(4)
+    host.targets([(t, 40 + 40 * t, 200, 0, 0, 200, 0) for t in range(3)], tick=True)
+    fields(10)
+    chip.clear()
+    host.call(CALL_SOUND, [6])
+    fields(300)
+    check(0x92 in chip, "the siren: channel 0 loud")
+    periods, latch = [], None
+    for byte in chip:
+        if byte & 0x80:
+            latch = byte
+        elif latch is not None and latch & 0xF0 == 0x80:
+            periods.append((latch & 15) | byte << 4)
+    labels = host.labels
+    check(periods and min(periods) <= 136 and max(periods) >= 248 and all(130 <= p <= 256 for p in periods),
+          f"and its period swept, {min(periods)} to {max(periods)}, {len(periods)} steps")
+    zero = [byte for byte in chip if byte & 0xF0 == 0x90]
+    check(zero == [0x92], f"no engine's volume on channel 0 meanwhile: {[hex(b) for b in zero]}")
+    others = [byte for byte in chip if byte & 0xF0 in (0xB0, 0xD0)]
+    check(len(set(others)) > 2, "the engines on channels 1 and 2 meanwhile")
+    chip.clear()
+    host.call(CALL_SOUND, [7])
+    fields(20)
+    check(chip[:1] == [0x9F] and any(byte & 0xF0 == 0x80 for byte in chip[1:]),
+          f"siren off: channel 0 silent, then an engine's pitch: {[hex(b) for b in chip[:6]]}")
+    host.targets([(t, 40 + 40 * t, 200, 0, 0, 2, 0) for t in range(3)], tick=True)
+    fields(40)
+    host.call(CALL_SOUND, [6])
+    chip.clear()
+    host.call(CALL_SOUND, [3])
+    fields(20)
+    check(set(chip) <= {0xFF, 0x9F, 0xBF, 0xDF}, "quiet stops the siren")
+
     # Engines for the three tanks that moved most recently
     host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(4)])
     fields(30)
@@ -499,6 +547,23 @@ def main():
     fields(40)
     engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
     check(engines == [255, 255, 255], f"and a moving tank hidden (destroyed) loses its engine: {engines}")
+
+    # The bullets from 32, the Ministry's crosshairs, through the bank flag: each where it was sent, and only it
+    screen_before = bytes(host.memory.shadow)
+    objects = host.labels["placed"]
+    first = 6 + 32
+    host.targets([(k, 100 + 3 * k, 60 + 2 * k, 3, 0, 1, 0x20) for k in range(12)], bullets=True, bank=True)
+    fields(4)
+    x16 = host.labels["x16_lo"]
+    placed = [host.memory.main[objects + first + k] for k in range(12)]
+    xs = [host.memory.main[x16 + first + k] | host.memory.main[host.labels["x16_hi"] + first + k] << 8
+          for k in range(12)]
+    check(all(placed) and xs == [(100 + 3 * k) * 16 for k in range(12)] and not host.memory.main[objects + 6 + 8],
+          f"bullets 32 to 43 by the bank flag: each placed where sent, bullet 8 not: {[x // 16 for x in xs]}")
+    check(bytes(host.memory.shadow) != screen_before, "and drawn")
+    host.targets([(k, 0, 0, 0, 0, 0, 0x40) for k in range(12)], bullets=True, bank=True)
+    fields(4)
+    check(bytes(host.memory.shadow) == screen_before, "hidden: the screen as it was")
 
     main_before = bytes(host.memory.main[0x3000:0x8000])
     count = put_picture(operations)

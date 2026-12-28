@@ -20,6 +20,8 @@
 //   sprites.picture(data, more=False)           an arena's picture into text columns 0 to 31, while stopped: data
 //                                               as the picture files of tools/make-arena.py, run-length coded, in
 //                                               pieces split anywhere, more True for each after the first
+//   sprites.text(column, row, colour, words)    words, up to 8 characters, in the panel at the right, columns 32 to 39,
+//                                               drawn by the host as it draws the scores
 //   sprites.status() -> (fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)
 //   sprites.forget()                            after clearing the screen: nothing is drawn now
 //   sprites.HIDDEN, sprites.JUMP, sprites.VANISH   flags for a move: take it off, put it there at once, take it
@@ -208,6 +210,16 @@ static mp_obj_t sprites_sound(mp_obj_t on_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(sprites_sound_obj, sprites_sound);
 
+static mp_obj_t sprites_text(size_t n_args, const mp_obj_t *args) {
+    size_t length;
+    const char *words = mp_obj_str_get_data(args[3], &length);
+    (void)n_args;
+    check(bs_text(mp_obj_get_int(args[0]), mp_obj_get_int(args[1]), mp_obj_get_int(args[2]), words,
+                  length > BS_TEXT_MAX ? BS_TEXT_MAX : (int)length));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_text_obj, 4, 4, sprites_text);
+
 static mp_obj_t sprites_picture(size_t n_args, const mp_obj_t *args) {
     mp_buffer_info_t info;
     mp_get_buffer_raise(args[0], &info, MP_BUFFER_READ);
@@ -249,6 +261,7 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_status), MP_ROM_PTR(&sprites_status_obj) },
     { MP_ROM_QSTR(MP_QSTR_picture), MP_ROM_PTR(&sprites_picture_obj) },
     { MP_ROM_QSTR(MP_QSTR_sound), MP_ROM_PTR(&sprites_sound_obj) },
+    { MP_ROM_QSTR(MP_QSTR_text), MP_ROM_PTR(&sprites_text_obj) },
     { MP_ROM_QSTR(MP_QSTR_HIDDEN), MP_ROM_INT(FLAG_HIDDEN) },
     { MP_ROM_QSTR(MP_QSTR_JUMP), MP_ROM_INT(FLAG_JUMP) },
     { MP_ROM_QSTR(MP_QSTR_VANISH), MP_ROM_INT(FLAG_VANISH) },

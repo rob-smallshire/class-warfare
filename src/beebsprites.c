@@ -23,13 +23,16 @@
 #define CALL_CLOCK (CODE + 33)
 #define CALL_PICTURE (CODE + 36)
 #define CALL_SOUND (CODE + 39)
-#define TABLES 42           /* where in the code the line tables' addresses are */
+#define CALL_TEXT (CODE + 42)
+#define TABLES 45           /* where in the code the line tables' addresses are */
 #define FIRE_ENTRIES 15
 
 #define TARGET_ENTRIES 20   /* the most entries a targets call carries */
 #define TARGET_BYTES 6
 #define TARGETS_TICK 0x80
 #define TARGETS_BULLETS 0x40
+#define TARGETS_BANK 0x20   /* bullets 32 and up, sent as their numbers less 32 */
+#define BANK 32
 
 #define SCREEN_START 0x0350 /* the MOS's VDU variable: the screen's top left */
 #define SCREEN_LOW 0x3000   /* MODE 1's screen, &3000-&7FFF */
@@ -180,12 +183,21 @@ static int send_targets(const struct bs_target *targets, int count, int flags, i
     }
     first = 1;
     for (i = 0; i < count || first; i += n) {
+        /* A call's entries all from one bank of bullets: a run of them, below BANK or from it */
+        int bank = i < count && bullets && targets[i].sprite >= BANK;
         n = count - i < TARGET_ENTRIES ? count - i : TARGET_ENTRIES;
-        p[0] = n | ((flags & BS_TICK) && first ? TARGETS_TICK : 0) | (bullets ? TARGETS_BULLETS : 0);
+        for (j = 1; j < n; j++) {
+            if (bullets && (targets[i + j].sprite >= BANK) != bank) {
+                n = j;
+                break;
+            }
+        }
+        p[0] = n | ((flags & BS_TICK) && first ? TARGETS_TICK : 0) | (bullets ? TARGETS_BULLETS : 0)
+            | (bank ? TARGETS_BANK : 0);
         for (j = 0; j < n; j++) {
             target = &targets[i + j];
             entry = p + 1 + j * TARGET_BYTES;
-            entry[0] = target->sprite | (target->x & 0x100 ? 0x80 : 0) | (target->hidden ? 0x40 : 0)
+            entry[0] = (target->sprite & (BANK - 1)) | (target->x & 0x100 ? 0x80 : 0) | (target->hidden ? 0x40 : 0)
                 | (target->jump ? 0x20 : 0);
             entry[1] = target->x & 0xff;
             entry[2] = target->y;
@@ -403,11 +415,28 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more) 
 
 int bs_sound(int sound) {
     unsigned char block[1];
-    if (sound < 0 || sound > BS_SOUND_ON) {
+    if (sound < 0 || sound > BS_SOUND_SIREN_OFF) {
         return BS_ERANGE;
     }
     block[0] = sound;
     return bh_call_bank(BH_BANK_PRIVATE, CALL_SOUND, block, 1, 0);
+}
+
+int bs_text(int column, int row, int colour, const char *words, int length) {
+    unsigned char block[4 + BS_TEXT_MAX];
+    int i;
+    if (column < 32 || column > 39 || row < 0 || row > 31 || colour < 0 || colour > 3 || length < 0
+        || length > BS_TEXT_MAX) {
+        return BS_ERANGE;
+    }
+    block[0] = column;
+    block[1] = row;
+    block[2] = colour;
+    block[3] = length;
+    for (i = 0; i < length; i++) {
+        block[4 + i] = words[i];
+    }
+    return bh_call_bank(BH_BANK_PRIVATE, CALL_TEXT, block, 4 + length, 0);
 }
 
 int bs_picture(const unsigned char *operations, unsigned length) {

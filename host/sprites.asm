@@ -88,7 +88,7 @@ USER_VIA_ACR = &FE6B
 USER_VIA_IER = &FE6E
 
 SPRITES = 6                 \ the tanks
-BULLETS = 32                 \ 24 for the game's shells, 8 for the sparks of a hit
+BULLETS = 44                \ 24 for the game's shells, 8 for the sparks of a hit, 12 for the Ministry's crosshair
 BULLET_MAX_X = 318
 BULLET_MAX_Y = 254
 OBJECTS = SPRITES + BULLETS \ things that move: tanks 0 to 5, then bullets
@@ -195,8 +195,9 @@ ORG &8000
     JMP clock               \ +33
     JMP put_picture         \ +36
     JMP sound               \ +39
-    EQUW line_lo, line_hi   \ +42
-    EQUB SPRITES            \ +46
+    JMP text                \ +42
+    EQUW line_lo, line_hi   \ +45
+    EQUB SPRITES            \ +49
 
 \ init: the timer, the tanks' colours, and forget.
 .init
@@ -308,8 +309,11 @@ ORG &8000
     LDY #5
     LDA (block), Y
     STA flags
-    AND #&3F
+    AND #&1F
     STA count
+    LDA flags                   \ &20: bullets 32 and up, their ids less 32
+    AND #&20
+    STA target_bank
     BIT flags
     BPL targets_entries
     JSR measure_tick
@@ -330,6 +334,7 @@ ORG &8000
     BVC targets_sprite
     CLC
     ADC #SPRITES            \ a bullet
+    ADC target_bank
 .targets_sprite
     STA sprite
     INY
@@ -584,7 +589,7 @@ ORG &8000
     LDY entry_y
     LDA (block), Y
     STA new_flags
-    AND #&1F
+    AND #&3F
     CLC
     ADC #SPRITES
     STA sprite
@@ -2838,6 +2843,61 @@ hud_x = &84
     BNE hud_clock_digit
     RTS
 
+\ text: +5 the text column, 32 to 39 (the panel), +6 the row, 0 to 31, +7 the colour, 0 to 3, +8 how many characters,
+\ +9 on: those characters, 32 to 126, drawn on black from the MOS's font, as the scores are; any past column 39 left
+\ out. With interrupts on, as targets draws the clock: a character takes about 1200 cycles, and the field keeps the
+\ zero page it shares.
+.text
+    PHP
+    CLI
+    JSR text_all
+    PLP
+    RTS
+.text_all
+    LDY #7
+    LDA (block), Y
+    AND #3
+    TAX
+    LDA text_colours, X
+    STA hud_colour
+    LDY #5
+    LDA (block), Y
+    STA hud_col
+    LDY #8
+    LDA (block), Y
+    STA hud_count
+    LDA #9
+    STA hud_i
+.text_next
+    LDA hud_count
+    BEQ text_done
+    LDA hud_col
+    CMP #40
+    BCS text_done
+    DEC hud_count
+    LDY hud_i
+    INC hud_i
+    LDA (block), Y
+    CMP #32
+    BCC text_blank
+    CMP #127
+    BCC text_char
+.text_blank
+    LDA #32
+.text_char
+    PHA
+    LDY #6
+    LDA (block), Y
+    AND #31
+    TAY
+    PLA
+    JSR hud_char
+    INC hud_col
+    JMP text_next
+.text_done
+    RTS
+.text_colours   EQUB &00, &0F, &F0, &FF     \ a logical colour in every pixel of a MODE 1 byte
+
 \ hud_char: character A, 32 to 126, at text column hud_col of row Y, in hud_colour on black. X not kept.
 .hud_char
     SEC
@@ -3054,30 +3114,130 @@ hud_x = &84
 \
 \ sound: +5 what to do:
 \   0 a shot, 1 a hit, 2 a tank destroyed: its effect, unless a weightier one is playing (which it would cut short)
-\   3 quiet: the effect and the engines stopped (when the tanks stop)
-\   4 all sound off, as quiet, until 5, all sound on again (as it is to begin with)
+\   3 quiet: the effect, the siren and the engines stopped (when the tanks stop)
+\   4 all sound off, as quiet but for the siren's being wanted, until 5, all sound on again (as it is to begin with)
+\   6 the siren, wailing on tone channel 0, which the engines give up, until 7, the siren stopped
 SOUND_QUIET = 3
 SOUND_OFF = 4
 SOUND_ON = 5
+SOUND_SIREN = 6
+SOUND_SIREN_OFF = 7
 .sound
     LDY #5
     LDA (block), Y
     CMP #SOUND_QUIET
-    BCC sound_effect
-    BEQ sound_quiet
+    BCS sound_not_effect
+    JMP sound_effect
+.sound_not_effect
+    BNE sound_not_quiet
+    LDA #0
+    STA siren
+    JMP sounds_off
+.sound_not_quiet
     CMP #SOUND_OFF
     BNE sound_not_off
     LDA #0
     STA snd_on
-.sound_quiet
     JMP sounds_off
 .sound_not_off
     CMP #SOUND_ON
-    BNE sound_done
+    BNE sound_not_on
     LDA #1
     STA snd_on
+    PHP
+    SEI
+    JSR siren_start         \ its volume again, if it wails
+    PLP
+    RTS
+.sound_not_on
+    PHP
+    SEI
+    CMP #SOUND_SIREN
+    BNE sound_not_siren
+    LDA #1
+    STA siren
+    LDA #SIREN_LOW
+    STA siren_period
+    LDA #(-SIREN_STEP) AND &FF
+    STA siren_step
+    JSR siren_start
+    PLP
+    RTS
+.sound_not_siren
+    CMP #SOUND_SIREN_OFF
+    BNE sound_siren_done
+    LDA siren
+    BEQ sound_siren_done
+    LDA #0
+    STA siren
+    LDA snd_on
+    BEQ sound_siren_done
+    LDA #&9F                \ channel 0 silent, and the engines' again
+    JSR chip_write
+    LDA #15
+    STA eng_vol
+    INC eng_choose
+.sound_siren_done
+    PLP
 .sound_done
     RTS
+
+\ siren_start: with interrupts off, if the siren wails and sound is on: channel 0 taken from its engine, and loud
+.siren_start
+    LDA siren
+    BEQ siren_start_done
+    LDA snd_on
+    BEQ siren_start_done
+    LDA eng_tank
+    BMI siren_start_free
+    LDA #&FF
+    STA eng_tank
+    INC eng_choose          \ its tank perhaps to another channel
+.siren_start_free
+    LDA #&FF
+    STA eng_vol
+    LDA #&90 OR SIREN_LOUD
+    JSR chip_write
+    JMP siren_write
+.siren_start_done
+    RTS
+
+\ siren_field: on the fields the engines don't take, the siren's pitch a step on, falling and rising between its
+\ periods, a wail of about 500 to 950 Hz each 2.4 seconds
+SIREN_HIGH = 132                        \ the shortest period, 4 MHz / 32 / 132: 947 Hz
+SIREN_LOW = 252                         \ the longest: 496 Hz
+SIREN_STEP = 4                          \ the period's change each step, 2 fields
+SIREN_LOUD = 2                          \ its attenuation
+.siren_field
+    LDA siren_period
+    CLC
+    ADC siren_step
+    STA siren_period
+    LDA siren_step
+    BMI siren_rising
+    LDA siren_period
+    CMP #SIREN_LOW
+    BCC siren_write
+    LDA #(-SIREN_STEP) AND &FF
+    STA siren_step
+    BNE siren_write
+.siren_rising
+    LDA siren_period
+    CMP #SIREN_HIGH + 1
+    BCS siren_write
+    LDA #SIREN_STEP
+    STA siren_step
+.siren_write
+    LDA siren_period        \ 1 00 0 and the period's low 4 bits, then its high 6
+    AND #15
+    ORA #&80
+    JSR chip_write
+    LDA siren_period
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    JMP chip_write
 .sound_effect
     LDX snd_on
     BEQ sound_done
@@ -3139,6 +3299,13 @@ SOUND_ON = 5
     ORA #&F0                    \ and its attenuation
     JSR chip_write
 .sound_field_engines
+    LDA siren
+    BEQ sound_field_no_siren
+    LDA fields
+    LSR A
+    BCC sound_field_no_siren    \ the odd fields: the engines take the even
+    JMP siren_field
+.sound_field_no_siren
     JMP engine_field
 
 \ sounds_off: the effect stopped, and the engines; the chip silent
@@ -3184,6 +3351,10 @@ SOUND_ON = 5
 .fx_wait        EQUB 0                  \ fields to its next step
 .fx_control     EQUB &FF                \ the noise's control as written, or &FF
 .snd_on         EQUB 1                  \ sound on at all
+.siren          EQUB 0                  \ the siren wanted
+.siren_period   EQUB SIREN_LOW
+.siren_step     EQUB 0
+.target_bank    EQUB 0                  \ targets: 32 for the bullets from 32, else 0
 
 \ The engines: the three tanks that moved most recently each rumble on a tone channel: each tank at its own low pitch,
 \ so that two or three beat, its volume pulsed in an engine's chug, fading as it stops.
@@ -3262,6 +3433,11 @@ ENGINES = 3
     STA eng_worst
     LDY #0
 .engine_channel_age
+    CPY #0                      \ channel 0 the siren's while it wails
+    BNE engine_channel_open
+    LDA siren
+    BNE engine_channel_next
+.engine_channel_open
     LDA #&FF                    \ a free channel is stalest of all
     LDX eng_tank, Y
     BMI engine_channel_aged
@@ -3303,6 +3479,11 @@ ENGINES = 3
 .engine_assigned
     LDY #0                      \ each channel's volume
 .engine_volume
+    CPY #0
+    BNE engine_volume_open
+    LDA siren
+    BNE engine_volume_next
+.engine_volume_open
     LDA #15
     LDX eng_tank, Y
     BMI engine_set
