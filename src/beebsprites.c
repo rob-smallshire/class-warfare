@@ -162,7 +162,7 @@ void bs_stop(void) {
     bs_music_stop();
     started = 0;
     bh_vsync_stop();
-    bs_sound(BS_SOUND_QUIET);   /* the engines, which the field kept going, silent */
+    bs_sound(BS_SOUND_QUIET);   /* whatever is still sounding, silent */
 }
 
 /* Send targets for tanks, or for bullets */

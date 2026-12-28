@@ -363,10 +363,6 @@ ORG &8000
     STA shown, X
     STA steps, X
     STA fly, X
-    CPX #SPRITES
-    BCS targets_hidden
-    STA eng_moving, X           \ nor has a hidden tank an engine
-.targets_hidden
     PLP
     JMP targets_next
 .targets_show
@@ -472,13 +468,6 @@ ORG &8000
     STA da_lo + SPRITES, X
     LDA turret_step + 1
     STA da_hi + SPRITES, X
-    LDA dx_lo, X                \ whether it moves, for its engine: in place, or its hull's angle
-    ORA dx_hi, X
-    ORA dy_lo, X
-    ORA dy_hi, X
-    ORA hull_step
-    ORA hull_step + 1
-    STA eng_moving, X
 .targets_stepped
     JSR targets_set
     LDA den
@@ -499,8 +488,6 @@ ORG &8000
     JSR targets_set
     CPX #SPRITES
     BCS targets_jumped
-    LDA #0                      \ a jump isn't driving: no engine
-    STA eng_moving, X
     JSR arrive_angles
 .targets_jumped
     LDA #0
@@ -3108,20 +3095,20 @@ hud_x = &84
     RTS
 
 \ Sounds. The 32016 says what happens (a shot, a hit, a tank destroyed) and the host makes the sounds, writing the
-\ sound chip itself, as the MOS does, at each field: the effects on the noise channel, from the scripts below; and the
-\ engines on the three tone channels, from the tanks' own movement, with nothing sent for them. The OS is never asked
-\ to play a sound meanwhile, so it leaves the chip alone.
+\ sound chip itself, as the MOS does, at each field: the effects on the noise channel, from the scripts below; the
+\ siren, the wreck and the time up on the tone channels. The OS is never asked to play a sound meanwhile, so it leaves
+\ the chip alone.
 \
 \ sound: +5 what to do:
 \   0 a shot, 1 a hit, 2 a tank destroyed: its effect, unless a weightier one is playing (which it would cut short)
-\   3 quiet: the effect, the siren and the engines stopped (when the tanks stop)
+\   3 quiet: the effect, the siren, the wreck and the tones stopped (when the tanks stop)
 \   4 all sound off, as quiet but for the siren's being wanted, until 5, all sound on again (as it is to begin with)
-\   6 the siren, on tone channel 0, which the engines give up, until 7, the siren stopped: pips, two notes by turns,
+\   6 the siren, on tone channel 0, until 7, the siren stopped: pips, two notes by turns,
 \     coming faster and higher, an alarm counting down to the Ministry's shots
 \   8 a tank destroyed by a shell: the wreck, a roar falling from a crash to a rumble, white noise clocked by tone
-\     channel 2 (silent itself, the engines giving it up meanwhile) as its pitch falls; nothing cuts it short
-\   9 the time up: a buzzer, two low notes a semitone apart, rasping, on tone channels 0 and 1 (the engines and the
-\     siren giving them up meanwhile)
+\     channel 2 (silent itself) as its pitch falls; nothing cuts it short
+\   9 the time up: a buzzer, two low notes a semitone apart, rasping, on tone channels 0 and 1 (the siren giving
+\     channel 0 up)
 \   10 the round winding down: two notes a fifth apart, falling ever faster and fading, on the same channels
 SOUND_QUIET = 3
 SOUND_OFF = 4
@@ -3194,37 +3181,25 @@ SOUND_TIME_UP = 9
     STA siren
     LDA snd_on
     BEQ sound_siren_done
-    LDA #&9F                \ channel 0 silent, and the engines' again
+    LDA #&9F                \ channel 0 silent
     JSR chip_write
-    LDA #15
-    STA eng_vol
-    INC eng_choose
 .sound_siren_done
     PLP
 .sound_done
     RTS
 
-\ siren_start: with interrupts off, if the siren is wanted and sound is on: channel 0 taken from its engine, silent
-\ until the next pip
+\ siren_start: with interrupts off, if the siren is wanted and sound is on: channel 0 silent until the next pip
 .siren_start
     LDA siren
     BEQ siren_start_done
     LDA snd_on
     BEQ siren_start_done
-    LDA eng_tank
-    BMI siren_start_free
-    LDA #&FF
-    STA eng_tank
-    INC eng_choose          \ its tank perhaps to another channel
-.siren_start_free
-    LDA #&FF
-    STA eng_vol
     LDA #&9F
     JMP chip_write
 .siren_start_done
     RTS
 
-\ siren_field: on the fields the engines don't take, 25 steps a second: the pip sounding a step on, its envelope; and
+\ siren_field: on the odd fields, 25 steps a second: the pip sounding a step on, its envelope; and
 \ when it's time, the next pip. Each pip comes a step sooner than the last, from 20 steps (0.8 s) apart to 4 (0.16 s),
 \ and higher, from about 500 Hz to 1 kHz; every other one a fourth above the rest, so that it calls dee-dah, dee-dah,
 \ faster and faster
@@ -3309,7 +3284,7 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
 .sound_effect_off
     RTS
 
-\ sound_field: each field, with interrupts off: the effect's next step, if it is due, and the engines
+\ sound_field: each field, with interrupts off: the effect's next step, if it is due, and the tones' and the siren's
 .sound_field
     LDA snd_on
     BNE sound_field_on
@@ -3318,12 +3293,12 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     LDA wreck
     BEQ sound_field_effect
     JSR wreck_field
-    JMP sound_field_engines
+    JMP sound_field_tones
 .sound_field_effect
     LDA fx_weight
-    BEQ sound_field_engines
+    BEQ sound_field_tones
     DEC fx_wait
-    BNE sound_field_engines
+    BNE sound_field_tones
     LDA fx_speed
     STA fx_wait
     LDX fx_next
@@ -3335,7 +3310,7 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     STA fx_weight
     LDA #&FF
     JSR chip_write
-    JMP sound_field_engines
+    JMP sound_field_tones
 .sound_field_step
     PHA
     LSR A                       \ the noise's control, if it changed (writing it starts the noise afresh)
@@ -3352,7 +3327,7 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     AND #15
     ORA #&F0                    \ and its attenuation
     JSR chip_write
-.sound_field_engines
+.sound_field_tones
     LDA tones
     BEQ sound_field_no_tones
     JSR tones_field
@@ -3361,23 +3336,15 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     BEQ sound_field_no_siren
     LDA fields
     LSR A
-    BCC sound_field_no_siren    \ the odd fields: the engines take the even
+    BCC sound_field_no_siren    \ the odd fields: 25 steps a second
     JMP siren_field
 .sound_field_no_siren
-    JMP engine_field
+    RTS
 
-\ sounds_off: the effect stopped, and the engines; the chip silent
+\ sounds_off: the effect, the wreck and the tones stopped; the chip silent
 .sounds_off
     PHP
     SEI
-    LDX #SPRITES - 1            \ no tank moving, nor moved, until a target says so
-.sounds_off_still
-    LDA #0
-    STA eng_moving, X
-    LDA #&FF
-    STA eng_age, X
-    DEX
-    BPL sounds_off_still
     LDA #0
     STA fx_weight
     STA wreck
@@ -3385,7 +3352,12 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     LDA #&FF
     STA fx_control
     JSR chip_write
-    JSR engines_off
+    LDA #&9F
+    JSR chip_write
+    LDA #&BF
+    JSR chip_write
+    LDA #&DF
+    JSR chip_write
     PLP
     RTS
 
@@ -3405,12 +3377,9 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
     STA wreck_period
     LDA #0
     STA wreck_period + 1
-    LDA #&FF                    \ channel 2 from its engine, silent
-    STA eng_tank + 2
-    STA eng_vol + 2
+    LDA #&FF
     STA fx_control              \ the noise's control written afresh by the next effect
-    INC eng_choose
-    LDA #&DF
+    LDA #&DF                    \ channel 2 silent
     JSR chip_write
     JSR wreck_pitch
     LDA #&E7                    \ white noise, at channel 2's rate
@@ -3422,7 +3391,7 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
     RTS
 
 \ wreck_field: each field, with interrupts off, while the wreck roars: channel 2's pitch lower, the noise quieter,
-\ rumbling; at the end, the noise silent and channel 2 the engines' again
+\ rumbling; at the end, the noise silent
 .wreck_field
     DEC wreck
     BEQ wreck_end
@@ -3475,7 +3444,6 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
     STA fx_weight
     LDA #&FF
     JSR chip_write
-    INC eng_choose
     RTS
 
 \ wreck_pitch: channel 2's period, wreck_period, to the chip: 1 10 0 and its low 4 bits, then its high 6
@@ -3496,8 +3464,7 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
     JMP chip_write
 
 \ The tones: the time up and the round winding down, on tone channels 0 and 1. tones_start: A 0 for the buzzer, 1
-\ for the winding down; with sound on, the channels taken from the engines and the siren (which stops), and the first
-\ notes sounded
+\ for the winding down; with sound on, the siren stopped, and the first notes sounded
 HORN_FIELDS = 60                        \ the buzzer's length: 1.2 s, its last 15 fields fading
 HORN_LOW = 956                          \ its notes' periods, 4 MHz / 32 / 956: 131 Hz, and 139 Hz, a semitone up
 HORN_HIGH = 902
@@ -3512,12 +3479,6 @@ WIND_PERIOD = 88                        \ its upper note's period to begin with:
     STA tones_kind
     LDA #0
     STA siren
-    LDA #&FF                    \ channels 0 and 1 from their engines, silent
-    STA eng_tank
-    STA eng_tank + 1
-    STA eng_vol
-    STA eng_vol + 1
-    INC eng_choose
     LDA tones_kind
     BNE tones_start_wind
     LDA #HORN_FIELDS
@@ -3553,7 +3514,7 @@ WIND_PERIOD = 88                        \ its upper note's period to begin with:
     RTS
 
 \ tones_field: each field, with interrupts off, while the tones sound: the buzzer steady, then fading; or the winding
-\ down's notes lower and quieter; at the end, the channels silent and the engines' again
+\ down's notes lower and quieter; at the end, the channels silent
 .tones_field
     DEC tones
     BEQ tones_end
@@ -3612,15 +3573,10 @@ WIND_PERIOD = 88                        \ its upper note's period to begin with:
     LDA #15
     JMP tones_level
 .tones_end
-    LDA #&9F                    \ silent, and the engines' again
+    LDA #&9F                    \ silent
     JSR chip_write
     LDA #&BF
-    JSR chip_write
-    LDA #15
-    STA eng_vol
-    STA eng_vol + 1
-    INC eng_choose
-    RTS
+    JMP chip_write
 
 \ tones_wind_pitches: the winding down's notes: channel 0 at tones_period, channel 1 at half as long again (a fifth
 \ lower), to 1023 at most. tones_period kept.
@@ -3684,7 +3640,7 @@ WIND_PERIOD = 88                        \ its upper note's period to begin with:
     ORA #&B0
     JMP chip_write
 
-\ sound_init: nothing playing, no tank moving
+\ sound_init: nothing playing
 .sound_init
     JMP sounds_off
 
@@ -3723,217 +3679,6 @@ WIND_PERIOD = 88                        \ its upper note's period to begin with:
 .siren_quarter  EQUB 0
 .target_bank    EQUB 0                  \ targets: 32 for the bullets from 32, else 0
 
-\ The engines: the three tanks that moved most recently each rumble on a tone channel: each tank at its own low pitch,
-\ so that two or three beat, its volume pulsed in an engine's chug, fading as it stops.
-ENGINE_LINGER = 6                       \ steps (2 fields each) an engine sounds on after its tank stops, fading
-ENGINE_LOUD = 8                         \ the attenuation of an engine at its loudest (0 loudest, 15 off)
-ENGINES = 3
-
-\ engine_field: each field, with interrupts off, and its work each other field. A tank's engine runs while its latest
-\ target moved it, in place or in its hull's angle (its turret alone doesn't move it), as targets notes in eng_moving:
-\ not only while it glides there, but on after it arrives, until a target says it stopped. Every tank has a target
-\ each tick, so the engines run on while the 32016 is slow to send the next (collecting its garbage, say), and the
-\ pause is less noticed.
-.engine_field
-    LDA fields                  \ every other field: the chug's step
-    LSR A
-    BCC engine_step
-    RTS
-.engine_step
-    LDX #SPRITES - 1
-.engine_age
-    LDA eng_moving, X           \ as targets found it
-    BEQ engine_still
-    LDA eng_age, X
-    BEQ engine_aged
-    LDA #0                      \ starting to move: the channels to be chosen again
-    STA eng_age, X
-    INC eng_choose
-    BNE engine_aged
-.engine_still
-    LDA eng_age, X
-    CMP #&FF
-    BEQ engine_aged
-    INC eng_age, X
-    CMP #ENGINE_LINGER          \ just past its fade: the channels to be chosen again
-    BNE engine_aged
-    INC eng_choose
-.engine_aged
-    DEX
-    BPL engine_age
-    LDA eng_choose              \ only when a tank started or finished fading: the choosing takes time
-    BNE engine_choose
-    JMP engine_assigned
-.engine_choose
-    LDA #0
-    STA eng_choose
-    LDA #ENGINES
-    STA eng_tries
-.engine_assign                  \ the freshest tank without a channel, for the stalest channel, if fresher
-    LDA #ENGINE_LINGER + 1
-    STA eng_best_age
-    LDA #&FF
-    STA eng_best
-    LDX #SPRITES - 1
-.engine_candidate
-    LDA eng_age, X
-    CMP eng_best_age
-    BCS engine_candidate_next
-    TXA
-    CMP eng_tank
-    BEQ engine_candidate_next
-    CMP eng_tank + 1
-    BEQ engine_candidate_next
-    CMP eng_tank + 2
-    BEQ engine_candidate_next
-    STX eng_best
-    LDA eng_age, X
-    STA eng_best_age
-.engine_candidate_next
-    DEX
-    BPL engine_candidate
-    LDA eng_best
-    BMI engine_assigned
-    LDA #0
-    STA eng_worst_age
-    LDA #&FF
-    STA eng_worst
-    LDY #0
-.engine_channel_age
-    JSR channel_taken           \ channel 0 the siren's while it wails, 2 the wreck's while it roars
-    BNE engine_channel_next
-    LDA #&FF                    \ a free channel is stalest of all
-    LDX eng_tank, Y
-    BMI engine_channel_aged
-    LDA eng_age, X
-.engine_channel_aged
-    CMP eng_worst_age
-    BCC engine_channel_next
-    BEQ engine_channel_next     \ the first of the stalest
-    STA eng_worst_age
-    STY eng_worst
-.engine_channel_next
-    INY
-    CPY #ENGINES
-    BNE engine_channel_age
-    LDY eng_worst
-    BMI engine_assigned
-    LDA eng_best_age
-    CMP eng_worst_age
-    BCS engine_assigned
-    LDX eng_best                \ channel Y to tank X: its pitch
-    TXA
-    STA eng_tank, Y
-    LDA #&FF
-    STA eng_vol, Y
-    TYA
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ORA eng_period_lo, X        \ 1 cc 0 and the period's low 4 bits, then its high 6
-    ORA #&80
-    JSR chip_write
-    LDA eng_period_hi, X
-    JSR chip_write
-    DEC eng_tries
-    BEQ engine_assigned
-    JMP engine_assign
-.engine_assigned
-    LDY #0                      \ each channel's volume
-.engine_volume
-    JSR channel_taken
-    BNE engine_volume_next
-    LDA #15
-    LDX eng_tank, Y
-    BMI engine_set
-    LDA eng_age, X
-    CMP #ENGINE_LINGER + 1
-    BCC engine_running
-    LDA #&FF                    \ stopped long enough: the channel free
-    STA eng_tank, Y
-    LDA #15
-    BNE engine_set
-.engine_running
-    LSR A                       \ fading: a step quieter each 4 fields still
-    CLC
-    ADC #ENGINE_LOUD
-    STA eng_level
-    LDA fields                  \ and the chug, a step each 2 fields, each tank in its own phase
-    LSR A
-    STX eng_phase
-    CLC
-    ADC eng_phase
-    AND #3
-    TAX
-    LDA eng_chug, X
-    CLC
-    ADC eng_level
-    CMP #16
-    BCC engine_set
-    LDA #15
-.engine_set
-    CMP eng_vol, Y
-    BEQ engine_volume_next
-    STA eng_vol, Y
-    STA eng_level
-    TYA                         \ 1 cc 1 and the attenuation
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ORA #&90
-    ORA eng_level
-    JSR chip_write
-.engine_volume_next
-    INY
-    CPY #ENGINES
-    BNE engine_volume
-    RTS
-
-\ channel_taken: Y a tone channel: not equal (Z clear) if the siren, the wreck or the tones have it. X and Y kept.
-.channel_taken
-    CPY #2
-    BCS channel_taken_2
-    LDA tones                   \ 0 and 1 the tones' while they sound
-    BNE channel_taken_done
-    CPY #0
-    BNE channel_taken_not
-    LDA siren
-.channel_taken_done
-    RTS
-.channel_taken_2
-    CPY #2
-    BNE channel_taken_not
-    LDA wreck
-    RTS
-.channel_taken_not
-    LDA #0
-    RTS
-
-\ engines_off: every engine silenced, and its channel free
-.engines_off
-    INC eng_choose              \ and chosen again when the tanks move
-    LDY #ENGINES - 1
-.engines_off_loop
-    LDA #&FF
-    STA eng_tank, Y
-    LDA #15
-    STA eng_vol, Y
-    TYA
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ASL A
-    ORA #&9F
-    JSR chip_write
-    DEY
-    BPL engines_off_loop
-    RTS
-
 \ chip_write: A to the sound chip, as the MOS writes it: through the slow bus, the write enable pulsed low. X and Y
 \ kept.
 .chip_write
@@ -3956,24 +3701,6 @@ ENGINES = 3
     STA SYSTEM_VIA_ORB
     PLP
     RTS
-
-\ Each tank's engine: its tone's period (the chip's 10 bits, 4 MHz / 32 / period: about 122 to 134 Hz), as the low
-\ 4 bits and the high 6
-.eng_period_lo  EQUB 1016 AND 15, 948 AND 15, 984 AND 15, 1000 AND 15, 964 AND 15, 932 AND 15
-.eng_period_hi  EQUB 1016 DIV 16, 948 DIV 16, 984 DIV 16, 1000 DIV 16, 964 DIV 16, 932 DIV 16
-.eng_chug       EQUB 0, 5, 2, 5         \ the attenuation added, step by step: loud, off, half, off
-.eng_moving     SKIP SPRITES            \ whether each tank's present target moves it (not 0), or turns it only
-.eng_phase      EQUB 0
-.eng_age        SKIP SPRITES            \ steps (2 fields each) since each tank moved, to 255
-.eng_tank       EQUB &FF, &FF, &FF      \ each channel's tank, or &FF
-.eng_vol        EQUB &FF, &FF, &FF      \ each channel's attenuation as written, or &FF if not known
-.eng_tries      EQUB 0
-.eng_choose     EQUB 0                  \ not 0: a tank started or finished fading, so channels to be chosen
-.eng_best       EQUB 0
-.eng_best_age   EQUB 0
-.eng_worst      EQUB 0
-.eng_worst_age  EQUB 0
-.eng_level      EQUB 0
 
 .high_end
 ASSERT high_end <= &B000

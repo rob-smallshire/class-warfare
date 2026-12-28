@@ -402,7 +402,7 @@ def main():
         return len(calls)
 
     # Sounds: the effects' scripts on the noise channel, a step a field or more; a weightier one not cut short; all
-    # sound off and on; and the engines of moving tanks on the tone channels
+    # sound off and on; and silence from moving tanks
     chip = host.memory.chip
 
     def noise(writes):
@@ -474,32 +474,15 @@ def main():
     check(levels[0] == 0 and levels[-1] == 15 and max(levels[:40]) < 8, f"loud, then fading away: {levels[:12]} ...")
     check(writes[-1] == 0xFF or 0xFF in writes[-40:], "and silent at the end")
 
-    # Engines: tank 0 driving gets a channel at its pitch, and chugs; arrived, with no target since (the 32016 slow),
-    # it runs on; stopped by a target where it is, it fades, and the channel is freed
-    host.targets([(0, 40, 40, 0, 0, 1, 0)])
+    # Moving tanks: no sound
+    host.targets([(t, 40 + 40 * t, 40, 0, 0, 1, 0) for t in range(4)])
     fields(4)
     chip.clear()
-    host.targets([(0, 140, 40, 0, 0, 60, 0)], tick=True)
-    fields(20)
-    period = 1016
-    check(chip[:2] == [0x80 | period & 15, period >> 4], f"a moving tank's engine: its pitch on channel 0: {[hex(b) for b in chip[:12]]}")
-    volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
-    check(len(set(volumes)) >= 2 and min(volumes) == 8, f"and its volume, chugging: {volumes[:8]}")
-    fields(80)                                              # there, with no target since: a stall
-    chip.clear()
-    fields(40)
-    volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
-    check(volumes and min(volumes) == 8 and 15 not in volumes,
-          f"arrived, and no target since: the engine runs on: {volumes[:8]}")
-    chip.clear()
-    host.targets([(0, 140, 40, 0, 0, 10, 0)], tick=True)    # a target where it is: stopped
+    host.targets([(t, 40 + 40 * t, 140, 0, 0, 60, 0) for t in range(4)], tick=True)
     fields(80)
-    volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
-    fading = volumes[:volumes.index(15)] if 15 in volumes else volumes
-    check(volumes and volumes[-1] == 15 and fading[-1] > 8,
-          f"stopped, it fades to silence: {volumes[-10:]}")
-    # The siren: channel 0 taken from its engine; pips on it, each sooner than the last and higher, every other a
-    # fourth up; the engines on the other channels; then channel 0 silent, and an engine's again
+    check(chip == [], f"tanks driving make no sound: {[hex(b) for b in chip[:8]]}")
+    # The siren: pips on channel 0, each sooner than the last and higher, every other a fourth up; the other channels
+    # silent; then channel 0 silent
     host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(3)])
     fields(4)
     host.targets([(t, 40 + 40 * t, 200, 0, 0, 200, 0) for t in range(3)], tick=True)
@@ -525,13 +508,12 @@ def main():
     zero = {byte for byte in everything if byte & 0xF0 == 0x90}
     check(zero <= {0x92, 0x93, 0x95, 0x98, 0x9F} and 0x92 in zero,
           f"channel 0 the pips' alone meanwhile: {sorted(hex(b) for b in zero)}")
-    others = [byte for byte in everything if byte & 0xF0 in (0xB0, 0xD0)]
-    check(len(set(others)) > 2, "the engines on channels 1 and 2 meanwhile")
+    others = [byte for byte in everything if byte & 0xF0 in (0xA0, 0xB0, 0xC0, 0xD0)]
+    check(others == [], f"channels 1 and 2 silent meanwhile: {[hex(b) for b in others[:6]]}")
     chip.clear()
     host.call(CALL_SOUND, [7])
     fields(20)
-    check(chip[:1] == [0x9F] and any(byte & 0xF0 == 0x80 for byte in chip[1:]),
-          f"siren off: channel 0 silent, then an engine's pitch: {[hex(b) for b in chip[:6]]}")
+    check(chip == [0x9F], f"siren off: channel 0 silent, and nothing more: {[hex(b) for b in chip[:6]]}")
     host.targets([(t, 40 + 40 * t, 200, 0, 0, 2, 0) for t in range(3)], tick=True)
     fields(40)
     host.call(CALL_SOUND, [6])
@@ -540,9 +522,8 @@ def main():
     fields(20)
     check(set(chip) <= {0xFF, 0x9F, 0xBF, 0xDF}, "quiet stops the siren")
 
-    # The time up: a buzzer on channels 0 and 1, which the engines and the siren give up; channel 2 an engine's still;
-    # loud, then fading; then the round winding down: two notes a fifth apart falling to the lowest, fading; and at
-    # the end, channels 0 and 1 silent, and the engines' again
+    # The time up: a buzzer on channels 0 and 1, the siren stopped; loud, then fading; then the round winding down: two
+    # notes a fifth apart falling to the lowest, fading; and at the end, channels 0 and 1 silent
     def pitches(writes, command):
         out, low = [], None
         for byte in writes:
@@ -570,13 +551,12 @@ def main():
     levels = [byte & 15 for byte in writes if byte & 0xF0 == 0x90]
     check(levels[0] == 1 and levels.count(1) > 40 and levels[-1] == 14 and levels == sorted(levels),
           f"loud, then fading: {levels[:3]} ... {levels[-5:]}")
-    check(any(byte & 0xF0 == 0xD0 for byte in writes), "and an engine on channel 2 meanwhile")
     check(host.byte("siren") == 0, "the siren stopped")
     chip.clear()
     fields(20)
     check(chip[:2] == [0x9F, 0xBF], f"at the end, channels 0 and 1 silent: {[hex(b) for b in chip[:2]]}")
-    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
-    check(engines[0] < 0x80 and engines[1] < 0x80, f"after it, the engines have channels 0 and 1 again: {engines}")
+    fields(20)
+    check(chip == [0x9F, 0xBF], f"and nothing more: {[hex(b) for b in chip]}")
     chip.clear()
     host.call(CALL_SOUND, [10])
     fields(129)                                 # to its last field
@@ -595,43 +575,14 @@ def main():
     fields(10)
     check(set(chip) <= {0xFF, 0x9F, 0xBF, 0xDF}, "quiet stops the buzzer")
 
-    # Engines for the three tanks that moved most recently
-    host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(4)])
-    fields(30)
-    host.targets([(0, 40, 140, 0, 0, 6, 0)], tick=True)     # tank 0 moves a little
-    fields(4)
-    for t in (1, 2):
-        host.targets([(t, 40 + 40 * t, 200, 0, 0, 60, 0)], tick=True)
-        fields(2)
-    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
-    check(sorted(engines) == [0, 1, 2], f"three tanks moving: an engine each: {engines}")
-    host.targets([(0, 40, 140, 0, 0, 2, 0)], tick=True)     # and stops
-    fields(20)
-    host.targets([(3, 160, 200, 0, 0, 60, 0)], tick=True)
-    fields(4)
-    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
-    check(sorted(engines) == [1, 2, 3], f"a fourth starts: it takes the engine of the one that stopped: {engines}")
-    host.targets([(0, 40, 200, 0, 0, 60, 0)], tick=True)
-    fields(4)
-    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
-    check(sorted(engines) == [1, 2, 3], f"with three moving, tank 0 moving again waits: the engines not swapped: {engines}")
-    host.targets([(0, 40, 200, 0, 0, 2, 0)], tick=True)
-    fields(60)
+    # Quiet silences the chip, and it stays silent
     chip.clear()
     host.call(CALL_SOUND, [3])
     check(set(chip) == {0xFF, 0x9F, 0xBF, 0xDF}, "quiet silences the chip")
-    fields(20)
-    check(set(chip) == {0xFF, 0x9F, 0xBF, 0xDF}, f"and they stay silent, though their last targets moved them: {[hex(b) for b in chip]}")
-    host.targets([(1, 80, 200, 0, 0, 2, 1 << 6)], tick=True)
-    host.targets([(2, 120, 200, 0, 0, 2, 0)], tick=True)
-    host.targets([(2, 140, 200, 0, 0, 10, 0)], tick=True)
-    fields(4)
-    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
-    check(engines == [2, 255, 255], f"moving again, an engine; hidden, none: {engines}")
-    host.targets([(2, 140, 200, 0, 0, 2, 1 << 6)], tick=True)
+    chip.clear()
+    host.targets([(t, 40 + 40 * t, 200, 0, 0, 30, 0) for t in range(4)], tick=True)
     fields(40)
-    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
-    check(engines == [255, 255, 255], f"and a moving tank hidden (destroyed) loses its engine: {engines}")
+    check(chip == [], f"and it stays silent, the tanks moving: {[hex(b) for b in chip]}")
 
     # The bullets from 32, the Ministry's crosshairs, through the bank flag: each where it was sent, and only it
     screen_before = bytes(host.memory.shadow)

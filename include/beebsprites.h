@@ -141,22 +141,19 @@ int bs_picture(const unsigned char *operations, unsigned length);
 int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 
 /* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a bomb), its own effects on the noise
- * channel; or BS_SOUND_WRECK, a tank destroyed, a roar falling from a crash to a rumble, which takes tone channel 2
- * from the engines meanwhile and which nothing cuts short. One that would cut a weightier one short, still playing, is not played. BS_SOUND_QUIET silences
- * everything, the siren and the engines too, which the host plays by itself while it moves the tanks: the three
- * that moved most recently each rumble on a tone channel (bs_stop sends it). 0, or a negative code. */
+ * channel; or BS_SOUND_WRECK, a tank destroyed, a roar falling from a crash to a rumble, white noise clocked by tone
+ * channel 2, which nothing cuts short. One that would cut a weightier one short, still playing, is not played.
+ * BS_SOUND_QUIET silences everything, the siren and the tones too (bs_stop sends it). 0, or a negative code. */
 #define BS_SOUND_SHOT 0
 #define BS_SOUND_HIT 1
 #define BS_SOUND_BOOM 2
 #define BS_SOUND_QUIET 3
-#define BS_SOUND_OFF 4     /* all sound off, the engines too, and what is playing stopped */
+#define BS_SOUND_OFF 4     /* all sound off, and what is playing stopped */
 #define BS_SOUND_ON 5      /* all sound on again, as it is to begin with */
-#define BS_SOUND_SIREN 6   /* the alarm, pips coming faster and higher on tone channel 0, which an engine gives up,
-                              until... */
+#define BS_SOUND_SIREN 6   /* the alarm, pips coming faster and higher on tone channel 0, until... */
 #define BS_SOUND_SIREN_OFF 7   /* ...this */
 #define BS_SOUND_WRECK 8
-#define BS_SOUND_TIME_UP 9     /* the time up: a buzzer, on tone channels 0 and 1, which the engines and the siren give
-                                * up meanwhile */
+#define BS_SOUND_TIME_UP 9     /* the time up: a buzzer, on tone channels 0 and 1, the siren stopped */
 #define BS_SOUND_WIND_DOWN 10  /* the round winding down: a chord falling and fading, on the same channels */
 int bs_sound(int sound);
 

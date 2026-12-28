@@ -698,7 +698,7 @@ class Screen:
         beeb.vdu(*out)
 
     def close(self):
-        sprites.stop()                  # and with the tanks, their engines, if a round was cut short
+        sprites.stop()                  # and with the tanks, any sound still playing, if a round was cut short
         beeb.osbyte(4, 0)
         beeb.osbyte(229, 0)
         beeb.osbyte(15, 1)
