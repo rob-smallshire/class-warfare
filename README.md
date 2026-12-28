@@ -24,6 +24,37 @@ Ministry of Engagement (see the rules):
 
 Nothing here has run on real hardware: only in emulation, in [Beebium](https://github.com/rob-smallshire/beebium).
 
+## Leagues and tournaments
+
+Choosing, take any number of robots, more than the six a round holds if you have them, and press L for a league or
+T for a tournament. Each has a setup screen (UP and DOWN choose a setting, LEFT and RIGHT change it, RETURN starts):
+the robots a round, or a heat; for a league, the games each robot plays; the arenas, all in turn or one; the time a
+round has; and whether to start again when it ends. Then the game plays the rounds by itself, one after another:
+the table, or the stage, with the next round's arena and robots, for ten seconds; the round; its results for ten
+seconds; and at the end, the final table or the winner, and the titles each robot has won so far, for thirty, before
+the next season or tournament. Left alone, it is a demo that runs as long as the machine does. SPACE skips a wait;
+ESCAPE stops it, back to choosing (or to Panos, if it was started from the command line).
+
+- **A league**: each round takes those that have played least, and of those, those that have met least, so that all
+  play the same number of games, or one more, and meet as evenly as they can. A robot scores a league point for each
+  robot it finishes a round above, on the round's points; the table ranks them by those, then wins, then the rounds'
+  points in all. It also shows games played (P), wins (W) and kills (K).
+- **A tournament**: a knockout. The robots are drawn into heats, two each by default, as even as the numbers allow;
+  each heat's winner goes through and is drawn again for the next stage, to the semi-finals and the final. If the
+  numbers leave one alone, it goes through without playing, a bye, given to one that hasn't had one. A heat with no
+  one ahead on points goes to the robot first by the results: alive, then on health.
+
+From the command line, with every robot named or in the directory:
+
+    micropy classwar-mpy +L                               a league of every robot in robots, again and again
+    micropy classwar-mpy +K +r 3 mine                     a tournament of every robot in mine, in heats of three
+    micropy classwar-mpy +L +R 20 +a moon ...             a league of 20 rounds, all on the Lunar Plain
+
+`+r` sets the robots a round (a league's default is six, or as many as there are; a tournament's, two) and `+R` a
+league's rounds (by default, enough for each robot to play as many games as there are arenas). Every arena is used in turn, unless
+`+a` names one. `+b` stops after one season or tournament. Without the screen, as in MicroPython on the host, one is
+played and each round's result and the final table printed.
+
 ## What's here
 
 | | |
