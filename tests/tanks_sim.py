@@ -540,6 +540,61 @@ def main():
     fields(20)
     check(set(chip) <= {0xFF, 0x9F, 0xBF, 0xDF}, "quiet stops the siren")
 
+    # The time up: a buzzer on channels 0 and 1, which the engines and the siren give up; channel 2 an engine's still;
+    # loud, then fading; then the round winding down: two notes a fifth apart falling to the lowest, fading; and at
+    # the end, channels 0 and 1 silent, and the engines' again
+    def pitches(writes, command):
+        out, low = [], None
+        for byte in writes:
+            if byte & 0xF0 == command:
+                low = byte & 15
+            elif low is not None and not byte & 0x80:
+                out.append(low | byte << 4)
+                low = None
+            elif byte & 0x80:
+                low = None
+        return out
+
+    host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(3)])
+    fields(4)
+    host.targets([(t, 40 + 40 * t, 200, 0, 0, 250, 0) for t in range(3)], tick=True)
+    host.call(CALL_SOUND, [6])
+    fields(30)
+    chip.clear()
+    host.call(CALL_SOUND, [9])
+    fields(59)                                  # to its last field
+    writes = list(chip)
+    check(pitches(writes, 0x80) == [956] and pitches(writes, 0xA0) == [902],
+          f"the time up: a buzzer, 956 and 902 on channels 0 and 1, the siren's pips gone: "
+          f"{pitches(writes, 0x80)} {pitches(writes, 0xA0)}")
+    levels = [byte & 15 for byte in writes if byte & 0xF0 == 0x90]
+    check(levels[0] == 1 and levels.count(1) > 40 and levels[-1] == 14 and levels == sorted(levels),
+          f"loud, then fading: {levels[:3]} ... {levels[-5:]}")
+    check(any(byte & 0xF0 == 0xD0 for byte in writes), "and an engine on channel 2 meanwhile")
+    check(host.byte("siren") == 0, "the siren stopped")
+    chip.clear()
+    fields(20)
+    check(chip[:2] == [0x9F, 0xBF], f"at the end, channels 0 and 1 silent: {[hex(b) for b in chip[:2]]}")
+    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
+    check(engines[0] < 0x80 and engines[1] < 0x80, f"after it, the engines have channels 0 and 1 again: {engines}")
+    chip.clear()
+    host.call(CALL_SOUND, [10])
+    fields(129)                                 # to its last field
+    writes = list(chip)
+    upper = pitches(writes, 0x80)
+    lower = pitches(writes, 0xA0)
+    check(len(upper) > 100 and upper[0] == 88 and upper == sorted(upper) and upper[-1] == 1023,
+          f"the winding down: falling to the lowest: {upper[:4]} ... {upper[-2:]}")
+    check(lower[0] == 132 and all(b == min(1023, a + a // 2) for a, b in zip(upper, lower)),
+          f"with a fifth below: {lower[:4]}")
+    levels = [byte & 15 for byte in writes if byte & 0xF0 == 0xB0]
+    check(levels[0] == 2 and levels[-1] == 14 and levels == sorted(levels), f"fading: {levels[:3]} ... {levels[-3:]}")
+    host.call(CALL_SOUND, [9])
+    chip.clear()
+    host.call(CALL_SOUND, [3])
+    fields(10)
+    check(set(chip) <= {0xFF, 0x9F, 0xBF, 0xDF}, "quiet stops the buzzer")
+
     # Engines for the three tanks that moved most recently
     host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(4)])
     fields(30)

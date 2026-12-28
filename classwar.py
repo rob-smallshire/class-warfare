@@ -56,6 +56,10 @@ POINTS_KILL = 50
 POINTS_ALIVE = 25
 POINTS_LAST = 50
 LINGER = 300                    # centiseconds the round goes on, on the screen, once one robot is left
+# When the time is up, the robots stop, and may not fire; the bullets flying fly on, and may still hit. Once the last is
+# gone, and at least TIME_UP_PAUSE centiseconds after the buzzer, the round winds down, for WIND_DOWN, and ends.
+TIME_UP_PAUSE = 250
+WIND_DOWN = 280
 
 # The Ministry of Engagement, in cwengine: its notice in the panel's rows 27 to 29, where the arena's name is
 MINISTRY_WARNING = 1
@@ -339,8 +343,26 @@ class Game:
         notice = 0
         last = 1 if len(self.bodies) > 1 else 0     # one robot alone runs until the time is up, for trying it
         ranked = None
-        while self.tick < ticks:
-            if ranked is None and cwengine.alive() <= last:
+        halted = None           # once the time is up: (the tick, when)
+        winding = None          # when the round began winding down
+        time_up = False
+        while True:
+            if halted is not None:
+                # The time up: no robot thinks; the bullets fly on. When none is left, and the buzzer has had its
+                # moment, the round winds down, and then ends.
+                if winding is None and not cwengine.flying() and \
+                        (not self.screen or since(halted[1]) >= TIME_UP_PAUSE):
+                    if not self.screen:
+                        break
+                    cwengine.wind_down()
+                    winding = centiseconds()
+                if winding is not None and since(winding) >= WIND_DOWN:
+                    break
+            elif ranked is None and (self.tick >= ticks or time_up):
+                halted = (self.tick, centiseconds())
+                cwengine.halt()
+                continue
+            if ranked is None and halted is None and cwengine.alive() <= last:
                 # Decided: the results as they stand, and on the screen a few seconds more of the survivor alone,
                 # and the last explosion
                 ranked = self.result()
@@ -355,7 +377,7 @@ class Game:
                 self.random.shuffle(self.round)
             body = self.round.pop() if self.round else None
             t0 = centiseconds() if timing else 0
-            if body and not body.broken and state(body.index)[0]:
+            if body and not body.broken and halted is None and state(body.index)[0]:
                 self.think(body)
             t1 = centiseconds() if timing else 0
             cwengine.step()
@@ -363,13 +385,13 @@ class Game:
             self.tick += 1
             if self.screen:
                 if not cwengine.show():                 # the host shows the tick, and health as it changes
-                    break                               # the time up
+                    time_up = True
                 if ministry() != notice:
                     notice = ministry()
                     self.screen.notice(notice, self)
                 key = beeb.inkey(0)
                 if key == KEY_ESCAPE:
-                    self.stopped = ranked is None       # not if the round was already decided
+                    self.stopped = ranked is None and halted is None    # not if the round was already over
                     break
                 if key in KEYS_SOUND:
                     self.screen.toggle_sound()
@@ -391,6 +413,8 @@ class Game:
         if self.screen:
             self.screen.finish()
         if ranked is None:
+            if halted is not None:
+                self.tick = halted[0]                   # the round's ticks: to the time up
             return self.result()
         self.tick, self.ended = ended_tick, ended
         return ranked

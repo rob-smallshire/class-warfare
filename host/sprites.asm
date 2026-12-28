@@ -3120,15 +3120,24 @@ hud_x = &84
 \     coming faster and higher, an alarm counting down to the Ministry's shots
 \   8 a tank destroyed by a shell: the wreck, a roar falling from a crash to a rumble, white noise clocked by tone
 \     channel 2 (silent itself, the engines giving it up meanwhile) as its pitch falls; nothing cuts it short
+\   9 the time up: a buzzer, two low notes a semitone apart, rasping, on tone channels 0 and 1 (the engines and the
+\     siren giving them up meanwhile)
+\   10 the round winding down: two notes a fifth apart, falling ever faster and fading, on the same channels
 SOUND_QUIET = 3
 SOUND_OFF = 4
 SOUND_ON = 5
 SOUND_SIREN = 6
 SOUND_SIREN_OFF = 7
 SOUND_WRECK = 8
+SOUND_TIME_UP = 9
 .sound
     LDY #5
     LDA (block), Y
+    CMP #SOUND_TIME_UP
+    BCC sound_not_tones
+    SBC #SOUND_TIME_UP          \ 0 the buzzer, 1 the winding down
+    JMP tones_start
+.sound_not_tones
     CMP #SOUND_WRECK
     BNE sound_not_wreck
     JMP wreck_start
@@ -3344,6 +3353,10 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     ORA #&F0                    \ and its attenuation
     JSR chip_write
 .sound_field_engines
+    LDA tones
+    BEQ sound_field_no_tones
+    JSR tones_field
+.sound_field_no_tones
     LDA siren
     BEQ sound_field_no_siren
     LDA fields
@@ -3368,6 +3381,7 @@ ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
     LDA #0
     STA fx_weight
     STA wreck
+    STA tones
     LDA #&FF
     STA fx_control
     JSR chip_write
@@ -3481,6 +3495,195 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
     BNE wreck_pitch_high
     JMP chip_write
 
+\ The tones: the time up and the round winding down, on tone channels 0 and 1. tones_start: A 0 for the buzzer, 1
+\ for the winding down; with sound on, the channels taken from the engines and the siren (which stops), and the first
+\ notes sounded
+HORN_FIELDS = 60                        \ the buzzer's length: 1.2 s, its last 15 fields fading
+HORN_LOW = 956                          \ its notes' periods, 4 MHz / 32 / 956: 131 Hz, and 139 Hz, a semitone up
+HORN_HIGH = 902
+WIND_FIELDS = 130                       \ the winding down's length: 2.6 s
+WIND_PERIOD = 88                        \ its upper note's period to begin with: 1.4 kHz; it grows by a 32nd and 1 a
+                                        \ field, the lower note's half as long again, a fifth below
+.tones_start
+    LDX snd_on
+    BEQ tones_start_done
+    PHP
+    SEI
+    STA tones_kind
+    LDA #0
+    STA siren
+    LDA #&FF                    \ channels 0 and 1 from their engines, silent
+    STA eng_tank
+    STA eng_tank + 1
+    STA eng_vol
+    STA eng_vol + 1
+    INC eng_choose
+    LDA tones_kind
+    BNE tones_start_wind
+    LDA #HORN_FIELDS
+    STA tones
+    LDA #LO(HORN_LOW)
+    STA tones_period
+    LDA #HI(HORN_LOW)
+    STA tones_period + 1
+    LDX #&80
+    JSR tones_pitch
+    LDA #LO(HORN_HIGH)
+    STA tones_period
+    LDA #HI(HORN_HIGH)
+    STA tones_period + 1
+    LDX #&A0
+    JSR tones_pitch
+    LDA #1
+    JSR tones_level
+    PLP
+.tones_start_done
+    RTS
+.tones_start_wind
+    LDA #WIND_FIELDS
+    STA tones
+    LDA #WIND_PERIOD
+    STA tones_period
+    LDA #0
+    STA tones_period + 1
+    JSR tones_wind_pitches
+    LDA #2
+    JSR tones_level
+    PLP
+    RTS
+
+\ tones_field: each field, with interrupts off, while the tones sound: the buzzer steady, then fading; or the winding
+\ down's notes lower and quieter; at the end, the channels silent and the engines' again
+.tones_field
+    DEC tones
+    BEQ tones_end
+    LDA tones_kind
+    BNE tones_field_wind
+    LDA tones                   \ the buzzer: loud to its last 15 fields, then a step quieter each field
+    CMP #15
+    BCC tones_field_fade
+    LDA #1
+    JMP tones_level
+.tones_field_fade
+    EOR #15                     \ 15 - fields left: 1 to 14
+    JMP tones_level
+.tones_field_wind
+    LDA tones_period            \ the upper note's period, plus a 32nd and 1, to 1023 at most
+    STA tones_step
+    LDA tones_period + 1
+    STA tones_step + 1
+    LDX #5
+.tones_32nd
+    LSR tones_step + 1
+    ROR tones_step
+    DEX
+    BNE tones_32nd
+    SEC
+    LDA tones_period
+    ADC tones_step
+    STA tones_period
+    LDA tones_period + 1
+    ADC tones_step + 1
+    STA tones_period + 1
+    CMP #4
+    BCC tones_wind_lower
+    LDA #3
+    STA tones_period + 1
+    LDA #&FF
+    STA tones_period
+.tones_wind_lower
+    JSR tones_wind_pitches
+    LDA #WIND_FIELDS            \ the attenuation: from 2, a step quieter each 10 fields gone
+    SEC
+    SBC tones
+    LDX #0
+.tones_tenths
+    CMP #10
+    BCC tones_tenths_done
+    SBC #10
+    INX
+    BNE tones_tenths
+.tones_tenths_done
+    TXA
+    CLC
+    ADC #2
+    CMP #16
+    BCC tones_level
+    LDA #15
+    JMP tones_level
+.tones_end
+    LDA #&9F                    \ silent, and the engines' again
+    JSR chip_write
+    LDA #&BF
+    JSR chip_write
+    LDA #15
+    STA eng_vol
+    STA eng_vol + 1
+    INC eng_choose
+    RTS
+
+\ tones_wind_pitches: the winding down's notes: channel 0 at tones_period, channel 1 at half as long again (a fifth
+\ lower), to 1023 at most. tones_period kept.
+.tones_wind_pitches
+    LDX #&80
+    JSR tones_pitch
+    LDA tones_period
+    PHA
+    LDA tones_period + 1
+    PHA
+    LSR A                       \ half of it, added
+    STA tones_step + 1
+    LDA tones_period
+    ROR A
+    CLC
+    ADC tones_period
+    STA tones_period
+    LDA tones_step + 1
+    ADC tones_period + 1
+    STA tones_period + 1
+    CMP #4
+    BCC tones_fifth
+    LDA #3
+    STA tones_period + 1
+    LDA #&FF
+    STA tones_period
+.tones_fifth
+    LDX #&A0
+    JSR tones_pitch
+    PLA
+    STA tones_period + 1
+    PLA
+    STA tones_period
+    RTS
+
+\ tones_pitch: X the channel's command (&80 for 0, &A0 for 1), tones_period its period: 1 cc 0 and the period's low
+\ 4 bits, then its high 6
+.tones_pitch
+    LDA tones_period
+    AND #15
+    STX tones_command
+    ORA tones_command
+    JSR chip_write
+    LDA tones_period + 1
+    STA tones_step + 1
+    LDA tones_period
+    LDX #4
+.tones_pitch_high
+    LSR tones_step + 1
+    ROR A
+    DEX
+    BNE tones_pitch_high
+    JMP chip_write
+
+\ tones_level: A the attenuation of both channels (0 loudest, 15 silent)
+.tones_level
+    PHA
+    ORA #&90
+    JSR chip_write
+    PLA
+    ORA #&B0
+    JMP chip_write
+
 \ sound_init: nothing playing, no tank moving
 .sound_init
     JMP sounds_off
@@ -3506,6 +3709,11 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
 .wreck          EQUB 0                  \ fields left of the wreck's roar, 0 if none
 .wreck_period   EQUW 0                  \ channel 2's period meanwhile
 .wreck_step     EQUW 0
+.tones          EQUB 0                  \ fields left of the tones, 0 if none
+.tones_kind     EQUB 0                  \ 0 the buzzer, 1 the winding down
+.tones_period   EQUW 0
+.tones_step     EQUW 0
+.tones_command  EQUB 0
 .siren          EQUB 0                  \ the siren wanted
 .siren_period   EQUB SIREN_LOW              \ the pips' period now
 .siren_gap      EQUB SIREN_SLOWEST          \ steps between pips now
@@ -3685,11 +3893,16 @@ ENGINES = 3
     BNE engine_volume
     RTS
 
-\ channel_taken: Y a tone channel: not equal (Z clear) if the siren or the wreck has it. X and Y kept.
+\ channel_taken: Y a tone channel: not equal (Z clear) if the siren, the wreck or the tones have it. X and Y kept.
 .channel_taken
+    CPY #2
+    BCS channel_taken_2
+    LDA tones                   \ 0 and 1 the tones' while they sound
+    BNE channel_taken_done
     CPY #0
-    BNE channel_taken_2
+    BNE channel_taken_not
     LDA siren
+.channel_taken_done
     RTS
 .channel_taken_2
     CPY #2

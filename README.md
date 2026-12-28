@@ -75,7 +75,7 @@ played and each round's result and the final table printed.
 | `host/sprites.asm`, `include/`, `src/` | the tanks themselves: 6502 code drawing them in the host, and the C library that drives it ([docs/sprites.md](docs/sprites.md)) |
 | `tests/` | tests of the tanks: in emulation, and the host code in a 6502 simulator |
 | `examples/sprites_demo.py` | six tanks circling, with no game: the sprites alone |
-| `robots/` | four robots to fight: spinner, tracker, crawler, sniper |
+| `robots/` | five robots to fight: spinner, tracker, crawler, sniper, and hawk, which leads its shots and is the one to beat |
 | `art/music/`, `tools/make-music.py`, `tools/m5/`, `host/music/` | arenas' music: the scores, the tool that makes each into a sideways RAM bank's image (`arenas/NAME.mus`), its compiler, and the Music 5000 player, adapted from Stratagem's |
 | `art/logo.txt`, `tools/make-logo.py` | the logo at the top of the panel, a pixel map, made into the cells the game draws in each arena's colours (`art/logo.dat`) |
 | `tools/new-robot.py` | a new robot from a template: `python3 tools/new-robot.py NAME` writes `robots/NAME.py` |
@@ -175,7 +175,10 @@ its standing orders and every bullet flies. A hit costs 10 of a robot's 100 heal
 left, or after 3000 ticks (`+t`), or when the clock at the bottom right runs out (3 minutes, or `+m 2:30`); the most
 points win: 10 for each hit landed, 50 for each robot destroyed, 25 for surviving and 50 more for being the last one
 left. A robot destroyed bursts apart with a roar; when only one is left, the round goes on for a few seconds more on
-the screen, the survivor alone, though the score is settled. A robot that only hides can't win.
+the screen, the survivor alone, though the score is settled. When the time is up, a buzzer sounds and every robot
+stops where it is, its gun silent and the Ministry's alarm with it; the bullets already flying fly on, and may still
+hit and score. Once the last has landed, the round winds down, to a falling chord, and ends. A robot that only hides
+can't win.
 
 Nor can it hide for long. The Ministry of Engagement watches for a robot that keeps to one place, landing no hits:
 after about 300 ticks it sounds the alarm, pips coming faster and higher until it fires, names the robot in the panel, and hovers crosshairs over the

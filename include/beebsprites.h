@@ -155,6 +155,9 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more);
                               until... */
 #define BS_SOUND_SIREN_OFF 7   /* ...this */
 #define BS_SOUND_WRECK 8
+#define BS_SOUND_TIME_UP 9     /* the time up: a buzzer, on tone channels 0 and 1, which the engines and the siren give
+                                * up meanwhile */
+#define BS_SOUND_WIND_DOWN 10  /* the round winding down: a chord falling and fading, on the same channels */
 int bs_sound(int sound);
 
 /* Text in the panel at the right, drawn by the host as it draws the scores, without the MOS: WORDS, LENGTH

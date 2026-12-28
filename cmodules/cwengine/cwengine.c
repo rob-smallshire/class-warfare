@@ -17,6 +17,11 @@
 //   cwengine.ministry() -> operations * 256 + phase * 16 + robot   the Ministry's operations done; the one going on:
 //                                         phase 0 none, 1 warning, 2 bombing; and the robot it is against
 //   cwengine.alive() -> count
+//   cwengine.halt()                       the time up: every robot stopped, its orders and shots refused from now on,
+//                                         the Ministry stood down (its siren and crosshairs gone); the bullets flying
+//                                         fly on. On the screen, the host's time-up sound
+//   cwengine.flying() -> count            bullets in flight, and hits not yet shown
+//   cwengine.wind_down()                  on the screen, the host's sound of the round winding down
 //   cwengine.display(on, seconds=0)       whether to send moves to the host (built with the sprites module only),
 //                                         and the time the battle may last, which the host's clock shows
 //   cwengine.arena_vdu(first_code, colour) -> bytes   VDU codes that draw the walls in text columns and rows 0 to 31,
@@ -148,6 +153,7 @@ static body_t bodies[MAX_BODIES];
 static int body_count;
 static bullet_t bullets[MAX_BULLETS];
 static int displaying;
+static int halted;          // the time up: no robot moves or fires, and the Ministry has stood down
 static int next_slot;       // where to look for a free bullet first: slots are used in turn
 static blast_t blasts[BLASTS];
 static int blast_count;
@@ -302,6 +308,7 @@ static mp_obj_t cw_reset(size_t n_args, const mp_obj_t *args) {
     due_count = 0;
     #endif
     displaying = 0;
+    halted = 0;
     ministry.on = n_args > 2 ? mp_obj_is_true(args[2]) : 1;
     ministry.phase = MINISTRY_NONE;
     ministry.operations = 0;
@@ -507,6 +514,9 @@ static int clamp(mp_obj_t value_in, int low, int high) {
 static mp_obj_t cw_orders(size_t n_args, const mp_obj_t *args) {
     body_t *body = get_body(args[0]);
     (void)n_args;
+    if (halted) {
+        return mp_const_none;
+    }
     body->speed = clamp(args[1], MIN_SPEED, MAX_SPEED);
     body->turning = clamp(args[2], -MAX_TURN, MAX_TURN);
     body->turret_turning = clamp(args[3], -MAX_TURRET_TURN, MAX_TURRET_TURN);
@@ -518,7 +528,7 @@ static mp_obj_t cw_fire(mp_obj_t n_in) {
     body_t *body = get_body(n_in);
     bullet_t *bullet;
     int slot, i, c, s;
-    if (!body->alive || body->gun) {
+    if (!body->alive || body->gun || halted) {
         return mp_const_false;
     }
     // The next free slot in turn, so that a slot just freed, whose bullet the host may still be drawing on its way to
@@ -727,12 +737,52 @@ static mp_obj_t cw_step(void) {
         bullet->owner = -1;
         bullet->ended = displaying;
     }
-    if (ministry.on) {
+    if (ministry.on && !halted) {
         ministry_step();
     }
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(cw_step_obj, cw_step);
+
+static mp_obj_t cw_halt(void) {
+    int i;
+    halted = 1;
+    for (i = 0; i < body_count; i++) {
+        bodies[i].speed = bodies[i].turning = bodies[i].turret_turning = 0;
+    }
+    // The Ministry stands down: its crosshairs hidden, and its siren stopped, at the next show; its operation, if it
+    // had one, neither counted nor finished
+    ministry.phase = MINISTRY_NONE;
+    #if MICROPY_PY_SPRITES
+    if (displaying) {
+        check(bs_sound(BS_SOUND_TIME_UP));
+    }
+    #endif
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_halt_obj, cw_halt);
+
+static mp_obj_t cw_flying(void) {
+    int i, count = blast_count;
+    for (i = 0; i < MAX_BULLETS; i++) {
+        count += bullets[i].owner >= 0 || bullets[i].ended;
+    }
+    #if MICROPY_PY_SPRITES
+    count += due_count;
+    #endif
+    return MP_OBJ_NEW_SMALL_INT(count);
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_flying_obj, cw_flying);
+
+static mp_obj_t cw_wind_down(void) {
+    #if MICROPY_PY_SPRITES
+    if (displaying) {
+        check(bs_sound(BS_SOUND_WIND_DOWN));
+    }
+    #endif
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_wind_down_obj, cw_wind_down);
 
 static mp_obj_t cw_state(mp_obj_t n_in) {
     body_t *body = get_body(n_in);
@@ -981,6 +1031,9 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_step), MP_ROM_PTR(&cw_step_obj) },
     { MP_ROM_QSTR(MP_QSTR_state), MP_ROM_PTR(&cw_state_obj) },
     { MP_ROM_QSTR(MP_QSTR_alive), MP_ROM_PTR(&cw_alive_obj) },
+    { MP_ROM_QSTR(MP_QSTR_halt), MP_ROM_PTR(&cw_halt_obj) },
+    { MP_ROM_QSTR(MP_QSTR_flying), MP_ROM_PTR(&cw_flying_obj) },
+    { MP_ROM_QSTR(MP_QSTR_wind_down), MP_ROM_PTR(&cw_wind_down_obj) },
     { MP_ROM_QSTR(MP_QSTR_ministry), MP_ROM_PTR(&cw_ministry_obj) },
     { MP_ROM_QSTR(MP_QSTR_display), MP_ROM_PTR(&cw_display_obj) },
     { MP_ROM_QSTR(MP_QSTR_show), MP_ROM_PTR(&cw_show_obj) },
