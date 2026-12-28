@@ -29,10 +29,18 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 Choosing, take any number of robots, more than the six a round holds if you have them, and press L for a league or
 T for a tournament. Each has a setup screen (UP and DOWN choose a setting, LEFT and RIGHT change it, RETURN starts):
 the robots a round, or a heat; for a league, the games each robot plays; the arenas, all in turn or one; the time a
-round has; and whether to start again when it ends. Then the game plays the rounds by itself, one after another:
-the table, or the stage, with the next round's arena and robots, for ten seconds; the round; its results for ten
-seconds; and at the end, the final table or the winner, and the titles each robot has won so far, for thirty, before
-the next season or tournament. Left alone, it is a demo that runs as long as the machine does. SPACE skips a wait;
+round has; and whether to start again when it ends. Then the game plays the rounds by itself, one after another,
+so that, left alone, it is a demo that runs as long as the machine does:
+
+- the table, or the tournament's stage, headed with the season or the tournament's number and how far it has got
+  (Round 3 of 12; Heat 5 of 8), and the next round's arena and robots, for 15 seconds, counting down;
+- the round;
+- its results, for 10 seconds, counting down;
+- and at the end, the final table or the winner, and the titles each robot has won so far, for 30 seconds, before
+  the next season or tournament.
+
+The arenas come in turn, in their order on the choosing screen, from the one chosen there, carrying on from season
+to season; or the setup can keep to one. SPACE skips a wait;
 ESCAPE stops it, back to choosing (or to Panos, if it was started from the command line).
 
 - **A league**: each round takes those that have played least, and of those, those that have met least, so that all

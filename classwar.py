@@ -78,7 +78,7 @@ KEYS_LEAGUE = (ord("L"), ord("l"))      # choosing: a league of those taken
 KEYS_TOURNAMENT = (ord("T"), ord("t"))  # or a tournament
 
 # Leagues and tournaments: how long the table, the results and the end show, unless a key, in centiseconds
-WAIT_TABLE = 1000
+WAIT_TABLE = 1500
 WAIT_RESULTS = 1000
 WAIT_FINAL = 3000
 ROUND_TIMES = (60, 90, 120, 150, 180)   # the seconds a round may be given, setting one up
@@ -445,6 +445,10 @@ class League:
             return "the final table"
         return "round %d of %d" % (self.played + 1, self.rounds)
 
+    def progress(self):
+        """The next round, and how many there are"""
+        return "Round %d of %d" % (self.played + 1, self.rounds)
+
     def fixture(self):
         pool = list(self.entrants)
         self.random.shuffle(pool)       # min takes the first of those equal
@@ -494,6 +498,8 @@ class Tournament:
         self.stage_number = 0
         self.winner = None
         self.heats = []                 # each [its robots, the one through or None]
+        self.heats_played = 0
+        self.heats_total = tournament_heats(len(entrants), size)
         self.next_stage()
 
     def next_stage(self):
@@ -534,6 +540,10 @@ class Tournament:
     def stage(self):
         return "over" if self.done() else self.stage_name()
 
+    def progress(self):
+        """The next heat, and how many there are, byes left out"""
+        return "Heat %d of %d" % (self.heats_played + 1, self.heats_total)
+
     def fixture(self):
         for heat, through in self.heats:
             if through is None:
@@ -543,6 +553,7 @@ class Tournament:
         for body in game.bodies:
             fixture[body.index].record(body, ranked)
         through = fixture[ranked[0].index]
+        self.heats_played += 1
         final = len(self.heats) == 1
         for entry in self.heats:
             if entry[0] is fixture:
@@ -557,6 +568,17 @@ class Tournament:
 def league_rounds(robots, size, games):
     """The rounds for each of ROBOTS robots to play GAMES, SIZE a round: some may play one more"""
     return max(1, (robots * games + size - 1) // size)
+
+
+def tournament_heats(robots, size):
+    """The heats played in a tournament of ROBOTS, SIZE a heat at most: those of one, byes, left out"""
+    heats = 0
+    while robots > 1:
+        count = (robots + size - 1) // size
+        byes = count - robots % count if robots // count == 1 else 0
+        heats += count - byes
+        robots = count
+    return heats
 
 
 def tournament_stages(robots, size):
@@ -853,13 +875,14 @@ class Screen:
         self.music_loaded = arena.filename
         return True
 
-    def results(self, ranked, again, wait=None):
+    def results(self, ranked, again, wait=None, countdown=None, heading=None):
         """The results in the arena, each robot in its colour, until SPACE, RETURN or ESCAPE, which is given, or
-        for WAIT centiseconds at most, then SPACE; AGAIN is lines that say what they do"""
+        for WAIT centiseconds at most, then SPACE; AGAIN is lines that say what they do, COUNTDOWN, if any, (the
+        index of one of them, its words before the seconds left); HEADING, if any, is the first line"""
         game = self.game
         beeb.vdu(*CURSOR_OFF)
         self.clear(0, 0, 31, 31)
-        self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else "Round over")
+        self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else heading or "Round over")
         self.text(1, 2, TEXT_COLOUR, ("%s, %d ticks" % (game.arena_name, game.tick))[:31])
         # 31 columns, a cell clear of the panel, each heading over the right of its figures
         self.text(0, 4, TEXT_COLOUR, "%-8s%5s%5s%6s%7s" % ("", "score", "hits", "kills", "health"))
@@ -884,18 +907,26 @@ class Screen:
         for i, words in enumerate(again):
             self.text(1, 29 + i, TEXT_COLOUR, words)
         beeb.osbyte(15, 1)              # no key typed in the round
-        return self.wait(wait) or KEY_SPACE
+        return self.wait(wait, countdown and (29 + countdown[0], countdown[1])) or KEY_SPACE
 
-    def wait(self, cs=None):
+    def wait(self, cs=None, countdown=None):
         """SPACE, RETURN or ESCAPE when typed, Q turning the sound off or on meanwhile; or None after CS
-        centiseconds, if CS"""
+        centiseconds, if CS. COUNTDOWN, if any, is (row, words): a line that says so, the words and the seconds
+        left, kept up to date."""
         start = centiseconds()
+        shown = None
         while True:
             left = 30000
             if cs:
                 left = cs - since(start)
                 if left <= 0:
                     return None
+                if countdown:
+                    seconds = (left + 99) // 100
+                    if seconds != shown:
+                        shown = seconds
+                        self.text(1, countdown[0], TEXT_COLOUR, "%s %d" % (countdown[1], seconds), 30)
+                    left -= (seconds - 1) * 100         # until the next second
             key = beeb.inkey(min(left, 30000))
             if key in KEYS_SOUND:
                 self.toggle_sound()
@@ -979,22 +1010,31 @@ class Screen:
     def standings(self, competition, arena, fixture, wait):
         """The table or the stage, and the next round, for WAIT centiseconds or until a key: as wait()"""
         self.clear(0, 0, 31, 31)
-        self.text(1, 1, WALL_COLOUR, ("%s: %s" % (competition.title, competition.stage()))[:30])
-        self.draw_competition(competition, 3)
+        self.heading(competition)
+        self.text(1, 2, TEXT_COLOUR, competition.progress())
+        self.draw_competition(competition, 4)
         self.text(1, 25, WALL_COLOUR, ("Next, in %s:" % arena.name)[:30])
         for i, words in enumerate(name_lines(", ".join(e.name for e in fixture), 30)[:2]):
             self.text(1, 26 + i, TEXT_COLOUR, words)
-        self.text(1, 29, TEXT_COLOUR, "SPACE      go on")
         self.text(1, 30, TEXT_COLOUR, "ESCAPE     stop")
         beeb.osbyte(15, 1)
-        return self.wait(wait)
+        return self.wait(wait, (29, "SPACE      next round in"))
+
+    def heading(self, competition):
+        """The first line: League, season 2; or Tournament 2: the final"""
+        if isinstance(competition, League):
+            words = "League, season %d" % competition.season
+        else:
+            words = "Tournament %d: %s" % (competition.season, competition.stage())
+        self.text(1, 1, WALL_COLOUR, words[:30])
 
     def final(self, competition, champion, titles, again, wait):
         """The end of a league or a tournament, its champion, and the titles each robot has won in this game"""
         self.clear(0, 0, 31, 31)
-        self.text(1, 1, WALL_COLOUR, ("%s: %s" % (competition.title, competition.stage()))[:30])
+        self.heading(competition)
         if isinstance(competition, League):
-            self.draw_competition(competition, 3)
+            self.text(1, 2, TEXT_COLOUR, "The final table")
+            self.draw_competition(competition, 4)
         else:
             self.text(1, 4, WALL_COLOUR, "Winner")
             self.text(3, 5, TEXT_COLOUR, champion.name)
@@ -1010,10 +1050,13 @@ class Screen:
             words = "Titles: " + ", ".join("%s %d" % (name, titles[name]) for name in names)
             for i, line in enumerate(name_lines(words, 30)[:2]):
                 self.text(1, 26 + i, TEXT_COLOUR, line)
-        self.text(1, 29, TEXT_COLOUR, "SPACE      " + ("start again" if again else "back"))
         self.text(1, 30, TEXT_COLOUR, "ESCAPE     stop")
         beeb.osbyte(15, 1)
-        return self.wait(wait) if again else self.wait()
+        if not again:
+            self.text(1, 29, TEXT_COLOUR, "SPACE      back")
+            return self.wait()
+        return self.wait(wait, (29, "SPACE      %s in" % ("next season" if isinstance(competition, League) else
+                                                         "next tournament")))
 
     def draw_arena(self, arena):
         # Its picture, put straight into the screen by the host while the sprites are stopped; or, if it has none,
@@ -1161,10 +1204,12 @@ def compete(make, arenas, seed, ticks, timing, seconds, ministry, screen, again)
     while True:
         competition = make(Random(seed * 7 + season))
         season += 1
+        competition.season = season
         while not competition.done():
             fixture = competition.fixture()
             arena = arenas[rounds % len(arenas)]
             stage = competition.stage()
+            progress = competition.progress()
             if screen and screen.standings(competition, arena, fixture, WAIT_TABLE) == KEY_ESCAPE:
                 return
             game = Game([e.cls for e in fixture], arena, seed + rounds, screen, ministry)
@@ -1175,8 +1220,10 @@ def compete(make, arenas, seed, ticks, timing, seconds, ministry, screen, again)
                 return
             words = competition.record(fixture, game, ranked)
             if screen:
-                lines = ([words] if words else []) + ["SPACE      go on", "ESCAPE     stop"]
-                if screen.results(ranked, lines, WAIT_RESULTS) == KEY_ESCAPE:
+                lines = ([words] if words else []) + ["", "ESCAPE     stop"]
+                countdown = (len(lines) - 2, "SPACE      the %s in" % (
+                    "table" if isinstance(competition, League) else "draw"))
+                if screen.results(ranked, lines, WAIT_RESULTS, countdown, progress + " over") == KEY_ESCAPE:
                     return
             else:
                 print("%s, %s, %s: %s%s" % (competition.title, stage, arena.name, ", ".join(
