@@ -96,6 +96,7 @@ def main():
         put(game, "classwar-mpy", bytecode(GAME_DIRPATH / "classwar.py"))
         put(game, "classwar-cmd", (GAME_DIRPATH / "classwar.cmd").read_bytes())
         put(game, "setup-vdu", make_splash.SETUP_VDU)
+        put(game, "logo-dat", (GAME_DIRPATH / "art" / "logo.dat").read_bytes())
         put(game, "splash-scr", make_splash.screen_bytes(make_splash.cover(
             Image.open(GAME_DIRPATH / "art" / "splash.png"))))
         for robot_filepath in sorted((GAME_DIRPATH / "robots").glob("*.py")):

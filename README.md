@@ -38,6 +38,7 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `examples/sprites_demo.py` | six tanks circling, with no game: the sprites alone |
 | `robots/` | four robots to fight: spinner, tracker, crawler, sniper |
 | `art/music/`, `tools/make-music.py`, `tools/m5/`, `host/music/` | arenas' music: the scores, the tool that makes each into a sideways RAM bank's image (`arenas/NAME.mus`), its compiler, and the Music 5000 player, adapted from Stratagem's |
+| `art/logo.txt`, `tools/make-logo.py` | the logo at the top of the panel, a pixel map, made into the cells the game draws in each arena's colours (`art/logo.dat`) |
 | `tools/new-robot.py` | a new robot from a template: `python3 tools/new-robot.py NAME` writes `robots/NAME.py` |
 | `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |

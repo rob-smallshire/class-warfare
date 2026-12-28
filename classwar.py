@@ -81,6 +81,22 @@ ICONS = (
      59, 59, 59, 56, 63, 0, 0, 0, 220, 220, 220, 28, 252, 0, 0, 0),
 )
 ICON_CODE = 224                 # the icons' characters, 4 a design, made once the walls' are on the screen
+LOGO_CODE = 255                 # the logo's character, made afresh for each cell of it
+
+
+def logo_inks(palette):
+    """The logical colours of the logo's CLASS, its WARFARE and its shadow (None for none) in an arena's PALETTE:
+    WARFARE red if the palette has it, else magenta, else colour 2; the shadow black, if black isn't the floor"""
+    warfare = 2
+    for actual in (5, 1):
+        for logical in (1, 2):
+            if palette[logical] == actual:
+                warfare = logical
+    shadow = None
+    for logical in (1, 2, 3):
+        if palette[logical] == 0:
+            shadow = logical
+    return 3, warfare, shadow
 
 
 def colours(index):
@@ -393,6 +409,11 @@ class Screen:
         self.palette(PALETTE)
         sprites.open()
         sprites.sound(self.sound)
+        try:
+            with open("logo-dat" if os.sep == "." else "art/logo.dat", "rb") as logo:
+                self.logo = logo.read()             # tools/make-logo.py's cells
+        except OSError:
+            self.logo = None
 
     def toggle_sound(self):
         self.sound = not self.sound
@@ -436,9 +457,7 @@ class Screen:
         for design, icon in enumerate(ICONS):
             for i in range(4):
                 out += [23, ICON_CODE + design * 4 + i] + list(icon[i * 8:i * 8 + 8])
-        out += [17, WALL_COLOUR]
-        for row, words in ((1, " CLASS"), (2, "WARFARE")):
-            out += [31, 32, row] + [ord(ch) for ch in words]
+        out += self.logo_vdu(arena.palette)
         for index, name in enumerate(names):
             design, ink, contrast = colours(index)
             code = ICON_CODE + design * 4
@@ -449,6 +468,29 @@ class Screen:
         for row, words in enumerate(name_lines(arena.name, 8)[:2]):
             out += [31, 32 + (8 - len(words)) // 2, 27 + row] + [ord(ch) for ch in words]
         beeb.vdu(*out)
+
+    def logo_vdu(self, palette):
+        """The logo at the top of the panel, as VDU codes: tools/make-logo.py's cells, each as a character plotted
+        at the graphics cursor in its role's colour, the floor showing through; or the words, without them"""
+        if not self.logo:
+            out = [17, WALL_COLOUR]
+            for row, words in ((1, " CLASS"), (2, "WARFARE")):
+                out += [31, 32, row] + [ord(ch) for ch in words]
+            return out
+        inks = logo_inks(palette)
+        out, ink = [5], None
+        logo = self.logo
+        for i in range(0, len(logo) - 10, 11):
+            colour = inks[logo[i]]
+            if colour is None:
+                continue
+            if colour != ink:
+                ink = colour
+                out += [18, 0, ink]
+            x, y = (32 + logo[i + 1]) * 32, 1023 - logo[i + 2] * 32
+            out += [23, LOGO_CODE] + list(logo[i + 3:i + 11])
+            out += [25, 4, x & 255, x >> 8, y & 255, y >> 8, LOGO_CODE]
+        return out + [4]
 
     def choose(self, names, chosen, arenas, arena, message=None):
         """Robots chosen from NAMES with the keys, as indexes in the order taken, CHOSEN to start with, and an arena
