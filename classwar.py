@@ -673,9 +673,10 @@ class Screen:
         # A text window over the cells, cleared to black; then the whole screen again
         beeb.vdu(28, left, bottom, right, top, 17, 128, 12, 26)
 
-    def draw_side(self, names, arena):
+    def draw_side(self, names, arena, named=True):
         """The title, and each robot's name, and its tank as it looks facing north, by where the host will draw its
-        health (see the host's scores in host/sprites.asm): the host draws what changes; and the arena's name"""
+        health (see the host's scores in host/sprites.asm): the host draws what changes; and the arena's name, if
+        NAMED"""
         self.clear(32, 0, 39, 31)
         # In pieces, a few hundred bytes each: after a few rounds the heap may have no larger piece free
         for design, icon in enumerate(ICONS):
@@ -692,7 +693,7 @@ class Screen:
             out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-7s" % name[:7]]   # the host puts an x in the 8th
             out += [31, 32, row + 1, code, code + 1, 31, 32, row + 2, code + 2, code + 3]
         out += [17, WALL_COLOUR]
-        for row, words in enumerate(name_lines(arena.name, 8)[:2]):
+        for row, words in enumerate(name_lines(arena.name, 8)[:2] if named else []):
             out += [31, 32 + (8 - len(words)) // 2, 27 + row] + [ord(ch) for ch in words]
         beeb.vdu(*out)
 
@@ -1022,8 +1023,11 @@ class Screen:
             self.text(0, row + i, ink, (">" if heat is playing else " ") + words[:30])
 
     def standings(self, competition, arena, fixture, wait):
-        """The table or the stage, and the next round, for WAIT centiseconds or until a key: as wait()"""
+        """The table or the stage, and the next round, for WAIT centiseconds or until a key: as wait(). The panel
+        shows the next round too: its arena's colours and name, and its robots, not the last round's."""
         self.clear(0, 0, 31, 31)
+        self.palette(arena.palette)
+        self.draw_side([e.name for e in fixture], arena)
         self.heading(competition)
         self.text(1, 2, TEXT_COLOUR, competition.progress())
         self.draw_competition(competition, 4)
@@ -1042,9 +1046,12 @@ class Screen:
             words = "Tournament %d: %s" % (competition.season, competition.stage())
         self.text(1, 1, WALL_COLOUR, words[:30])
 
-    def final(self, competition, champion, titles, again, wait):
-        """The end of a league or a tournament, its champion, and the titles each robot has won in this game"""
+    def final(self, competition, champion, titles, again, wait, arena):
+        """The end of a league or a tournament, its champion, and the titles each robot has won in this game. The
+        panel shows the logo and the champion alone, in the colours of the ARENA it last played in, not the last
+        round's robots."""
         self.clear(0, 0, 31, 31)
+        self.draw_side([champion.name] if champion else [], arena, named=False)
         self.heading(competition)
         if isinstance(competition, League):
             self.text(1, 2, TEXT_COLOUR, "The final table")
@@ -1235,8 +1242,12 @@ def compete(make, arenas, seed, ticks, timing, seconds, ministry, screen, again)
             words = competition.record(fixture, game, ranked)
             if screen:
                 lines = ([words] if words else []) + ["", "ESCAPE     stop"]
-                countdown = (len(lines) - 2, "SPACE      the %s in" % (
-                    "table" if isinstance(competition, League) else "draw"))
+                league = isinstance(competition, League)
+                if competition.done():
+                    what = "final table" if league else "winner"
+                else:
+                    what = "table" if league else "draw"
+                countdown = (len(lines) - 2, "SPACE      the %s in" % what)
                 if screen.results(ranked, lines, WAIT_RESULTS, countdown, progress + " over") == KEY_ESCAPE:
                     return
             else:
@@ -1248,7 +1259,7 @@ def compete(make, arenas, seed, ticks, timing, seconds, ministry, screen, again)
         if not screen:
             print_competition(competition, champion)
             return
-        if screen.final(competition, champion, titles, again, WAIT_FINAL) == KEY_ESCAPE or not again:
+        if screen.final(competition, champion, titles, again, WAIT_FINAL, arena) == KEY_ESCAPE or not again:
             return
 
 
