@@ -625,12 +625,12 @@ class Screen:
         self.clear(0, 0, 31, 31)
         self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else "Round over")
         self.text(1, 2, TEXT_COLOUR, ("%s, %d ticks" % (game.arena_name, game.tick))[:31])
-        # 32 columns, the arena's, each heading over the right of its figures
-        self.text(0, 4, TEXT_COLOUR, "%-8s%6s%5s%6s%7s" % ("", "score", "hits", "kills", "health"))
+        # 31 columns, a cell clear of the panel, each heading over the right of its figures
+        self.text(0, 4, TEXT_COLOUR, "%-8s%5s%5s%6s%7s" % ("", "score", "hits", "kills", "health"))
         row = 5
         for body in ranked:
             ink = colours(body.index)[1]
-            self.text(0, row, ink, "%-8s%6d%5d%6d%7s" % (body.name[:8], body.points, body.hits, body.kills,
+            self.text(0, row, ink, "%-8s%5d%5d%6d%7s" % (body.name[:8], body.points, body.hits, body.kills,
                                                          body.health if body.alive else "out"))
             row += 1
             if body.broken:
