@@ -57,7 +57,7 @@ class Hawk(Robot):
 
     def think(self):
         gap = self.tick - self.last if self.last is not None else 4
-        gap = max(1, min(gap, 8))
+        gap = max(1, min(gap, 32))
         self.last = self.tick
         moved = self.was != (self.x, self.y)
         self.was = (self.x, self.y)
@@ -113,7 +113,7 @@ class Hawk(Robot):
         if self.mark:
             mx, my, mt = self.mark
             dt = self.tick - mt
-            if 0 < dt <= 24:
+            if 0 < dt <= 48:
                 ux = share(tx - mx, dt)
                 uy = share(ty - my, dt)
                 if ux * ux + uy * uy <= 4096:      # 4 pixels a tick

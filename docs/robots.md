@@ -43,8 +43,13 @@ done in software, slowly, and while one robot thinks everyone waits. Whole numbe
 ## Turns
 
 The game moves in ticks. At each tick one robot thinks, and then everything moves: every robot by its orders, and
-every bullet. The robots think in turn, in an order shuffled again each round, so that with 6 robots each thinks every
-6 ticks. Robots don't act while they think; they only leave orders, which stand until changed.
+every bullet. Robots don't act while they think; they only leave orders, which stand until changed.
+
+Turns are shared by time. The next turn goes to the robot that has so far spent least time thinking, so if all think
+as quickly, they take turns, and with 6 robots each thinks every 6 ticks; but a robot that takes twice as long as the
+others over its sums gets half as many turns, and its orders stand for twice as many ticks. Clever is good; quick is
+good too. `self.tick` tells a robot how long it has been since its last turn. (On a computer other than the BBC,
+which has no clock for it, every robot simply takes its turn in an order shuffled for each round.)
 
 ## What a robot knows
 

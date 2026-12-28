@@ -185,5 +185,10 @@ after about 300 ticks it sounds the alarm, pips coming faster and higher until i
 zone the robot kept to; 60 ticks later the crosshairs fire on it, four times, each shot flashing first. A robot that
 drives out of the zone escapes; one that stays is hit, and the Ministry comes for it sooner next time. Robots are
 told of the warning ([docs/robots.md](docs/robots.md)). `+n` leaves the Ministry out.
-The random seed (`+s`) decides the order of turns and where each robot starts, so the same robots, arena and seed give
-the same battle, on Panos and on the host alike, as far as both go: the clock is real time, and the host has none.
+On Panos, turns are shared by time: the next goes to the robot that has so far spent least time thinking, so a robot
+that thinks twice as long as the rest thinks half as often. A clever robot can afford sums that take a while; it
+just has fewer turns to use them in.
+
+The random seed (`+s`) decides where each robot starts and the order of turns, among robots that have thought for as
+long as one another. On the host, which has no clock, every robot has a turn in that order, so the same robots, arena
+and seed always give the same battle there; on Panos, where turns go by time, battles differ a little each time.

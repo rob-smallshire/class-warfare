@@ -195,6 +195,8 @@ class Body:
         self.index = index
         self.name = name
         self.broken = None
+        self.used = 0               # centiseconds spent thinking, on Panos, where they are counted
+        self.turns = 0
 
 
 def centiseconds():
@@ -309,6 +311,13 @@ class Game:
             self.bodies.append(Body(robot, index, (cls.name or cls.__name__)[:9]))
         self.tick = 0
         self.round = []
+        # On Panos, where the clock is real, turns are shared by time: the next is the robot that has spent least
+        # thinking, so that one that thinks twice as long thinks half as often. Ties, as everywhere without the clock,
+        # go round in an order shuffled by the seed.
+        self.fair = beeb is not None
+        self.order = list(self.bodies)
+        if self.fair:
+            self.random.shuffle(self.order)
         self.screen = screen
         self.stopped = False        # by ESCAPE
 
@@ -318,8 +327,14 @@ class Game:
          robot.ahead, robot.seen, robot.warning) = cwengine.sense(body.index)
         robot.tick = self.tick
         robot._fire = False
+        body.turns += 1
         try:
-            robot.think()
+            if self.fair:
+                begun = centiseconds()
+                robot.think()
+                body.used += since(begun)
+            else:
+                robot.think()
         except Exception as e:
             body.broken = "%s: %s" % (type(e).__name__, e)
             cwengine.orders(body.index, 0, 0, 0)
@@ -372,10 +387,17 @@ class Game:
                 lingering = centiseconds()
             if ranked is not None and since(lingering) >= LINGER:
                 break
-            if not self.round:
-                self.round = [body for body in self.bodies if state(body.index)[0]]
-                self.random.shuffle(self.round)
-            body = self.round.pop() if self.round else None
+            if self.fair:
+                body = None
+                for b in self.order:
+                    if not b.broken and state(b.index)[0] and \
+                            (body is None or (b.used, b.turns) < (body.used, body.turns)):
+                        body = b
+            else:
+                if not self.round:
+                    self.round = [body for body in self.bodies if state(body.index)[0]]
+                    self.random.shuffle(self.round)
+                body = self.round.pop() if self.round else None
             t0 = centiseconds() if timing else 0
             if body and not body.broken and halted is None and state(body.index)[0]:
                 self.think(body)
@@ -1514,6 +1536,8 @@ def main(argv):
         print("heap free: %d at the start, %d at the end" % tuple(game.heap))
         print("cs: battle %d: thinking %d, moving %d, showing %d" % (
             game.ended - game.begun, game.times[0], game.times[1], game.times[2]))
+        print("turns (cs thinking): " + ", ".join("%s %d (%d)" % (body.name, body.turns, body.used)
+                                                  for body in game.bodies))
         if game.timed:
             counts = [0] * 256
             longest = []                # the 8 longest: (cs, tick, thinking, showing)
