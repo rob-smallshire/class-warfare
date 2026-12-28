@@ -25,6 +25,7 @@ spec.loader.exec_module(shapes)
 BASE = 0x8000
 CALL_INIT, CALL_TANK, CALL_FORGET, CALL_CHECKSUM, CALL_TARGETS, CALL_FIELD = (BASE + 3 * i for i in range(6))
 CALL_RATE, CALL_FIRE, CALL_AREA, CALL_SCORES, CALL_CLOCK = BASE + 21, BASE + 24, BASE + 27, BASE + 30, BASE + 33
+CALL_PICTURE = BASE + 36
 BLOCK = 0x0600
 STUB = 0x0700
 FIELD_CYCLES = 40000
@@ -308,6 +309,81 @@ def main():
     host.call(CALL_CLOCK, [0xFF, 0xFF])
     clock_running = host.memory.main[host.labels["hud_on"]]
     check(clock_running == 0, "the clock stopped")
+
+    # An arena's picture: operations packed into calls as src/beebsprites.c's bs_picture packs them, a row of 512
+    # bytes at a time, into the shadow screen; the main memory under it untouched
+    import random
+    chooser = random.Random(5)
+    picture = bytearray()
+    while len(picture) < 32 * 512:
+        if chooser.random() < 0.5:
+            picture += bytes([chooser.randrange(4) * 0x55]) * chooser.randrange(1, 300)
+        else:
+            picture += bytes(chooser.randrange(256) for _ in range(chooser.randrange(1, 200)))
+    picture = picture[:32 * 512]
+    operations = bytearray()
+    i = 0
+    while i < len(picture):
+        run = 1
+        while i + run < len(picture) and picture[i + run] == picture[i] and run < 127:
+            run += 1
+        if run >= 3:
+            operations += bytes([0x80 | run, picture[i]])
+            i += run
+        else:
+            start = i
+            while i < len(picture) and i - start < 127 and not (
+                    i + 2 < len(picture) and picture[i] == picture[i + 1] == picture[i + 2]):
+                i += 1
+            operations += bytes([i - start]) + picture[start:i]
+
+    def put_picture(operations):
+        calls = []
+        block = []
+        def flush():
+            if block:
+                calls.append(block + [0])
+            block.clear()
+        def room(n):
+            if len(block) + n + 1 > 123:
+                flush()
+        def at(offset):
+            address = 0x3000 + (offset // 512) * 640 + offset % 512
+            room(3)
+            block.extend([0x80, address & 0xFF, address >> 8])
+        offset, i = 0, 0
+        at(0)
+        while i < len(operations):
+            code = operations[i]; i += 1
+            n, fill = code & 0x7F, code > 0x80
+            while n:
+                k = min(n, 512 - offset % 512)
+                if fill:
+                    room(2)
+                    block.extend([0x80 | k, operations[i]])
+                else:
+                    room(2)
+                    k = min(k, 123 - 2 - len(block))
+                    block.append(k)
+                    block.extend(operations[i:i + k])
+                    i += k
+                n -= k
+                offset += k
+                if offset % 512 == 0 and offset < 32 * 512:
+                    at(offset)
+            if fill:
+                i += 1
+        flush()
+        for call in calls:
+            host.call(CALL_PICTURE, call)
+        return len(calls)
+
+    main_before = bytes(host.memory.main[0x3000:0x8000])
+    count = put_picture(operations)
+    wrong = sum(host.memory.shadow[r * 640 + c] != picture[r * 512 + c] for r in range(32) for c in range(512))
+    check(wrong == 0, f"a picture of {len(operations)} bytes of operations, in {count} calls: in the shadow screen "
+          f"({wrong} bytes differ)")
+    check(bytes(host.memory.main[0x3000:0x8000]) == main_before, "and the main memory under it untouched")
     print(f"{'FAIL' if failures else 'ok'}: {failures} failures")
     return 1 if failures else 0
 

@@ -74,6 +74,8 @@ def main():
     names = []
     with ADFS.from_file(work_dirpath / "disc.dat") as disc:
         put(disc, "work.classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes())
+        for arena_filepath in sorted((GAME_DIRPATH / "arenas").glob("*.ar[nt]")):
+            put(disc, f"work.arenas.{arena_filepath.stem}-{arena_filepath.suffix[1:]}", arena_filepath.read_bytes())
         for robot_filepath in arguments.robots:
             name = f"robots.{robot_filepath.stem}-py"
             if name not in names:

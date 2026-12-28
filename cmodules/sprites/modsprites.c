@@ -15,6 +15,9 @@
 //   sprites.fire(shots)                         shots: (bullet, x, y, colour, dx, dy) each, dx and dy in sixteenths
 //                                               of a pixel a field; the bullet flies on until stopped or it leaves
 //   sprites.area(left, top, right, bottom)      where bullets may fly
+//   sprites.picture(data, more=False)           an arena's picture into text columns 0 to 31, while stopped: data
+//                                               as the picture files of tools/make-arena.py, run-length coded, in
+//                                               pieces split anywhere, more True for each after the first
 //   sprites.status() -> (fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)
 //   sprites.forget()                            after clearing the screen: nothing is drawn now
 //   sprites.HIDDEN, sprites.JUMP, sprites.VANISH   flags for a move: take it off, put it there at once, take it
@@ -197,6 +200,14 @@ static mp_obj_t sprites_area(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_area_obj, 4, 4, sprites_area);
 
+static mp_obj_t sprites_picture(size_t n_args, const mp_obj_t *args) {
+    mp_buffer_info_t info;
+    mp_get_buffer_raise(args[0], &info, MP_BUFFER_READ);
+    check(bs_picture_part(info.buf, info.len, n_args > 1 && mp_obj_is_true(args[1])));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_picture_obj, 1, 2, sprites_picture);
+
 static mp_obj_t sprites_status(void) {
     struct bs_status status;
     mp_obj_t items[9];
@@ -228,6 +239,7 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_fire), MP_ROM_PTR(&sprites_fire_obj) },
     { MP_ROM_QSTR(MP_QSTR_area), MP_ROM_PTR(&sprites_area_obj) },
     { MP_ROM_QSTR(MP_QSTR_status), MP_ROM_PTR(&sprites_status_obj) },
+    { MP_ROM_QSTR(MP_QSTR_picture), MP_ROM_PTR(&sprites_picture_obj) },
     { MP_ROM_QSTR(MP_QSTR_HIDDEN), MP_ROM_INT(FLAG_HIDDEN) },
     { MP_ROM_QSTR(MP_QSTR_JUMP), MP_ROM_INT(FLAG_JUMP) },
     { MP_ROM_QSTR(MP_QSTR_VANISH), MP_ROM_INT(FLAG_VANISH) },

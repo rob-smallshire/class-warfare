@@ -190,8 +190,9 @@ ORG &8000
     JMP area                \ +27
     JMP scores              \ +30
     JMP clock               \ +33
-    EQUW line_lo, line_hi   \ +36
-    EQUB SPRITES            \ +40
+    JMP put_picture         \ +36
+    EQUW line_lo, line_hi   \ +39
+    EQUB SPRITES            \ +43
 
 \ init: the timer, the tanks' colours, and forget.
 .init
@@ -2970,6 +2971,63 @@ hud_x = &84
     JMP hud_char
 .hud_bar_done
     RTS
+\ picture: bytes into the shadow screen, as operations from +5, until a 0:
+\   1 to &7F, then that many bytes      the bytes, at the address, which moves on past them
+\   &81 to &FF, then a byte             the byte, &01 to &7F times
+\   &80, then an address, low byte first        the address, from here on
+\ For an arena's picture, put while the sprites are stopped: it is then the screen that they keep under them.
+.put_picture
+    LDY #5
+.picture_op
+    LDA (block), Y
+    BEQ picture_done
+    INY
+    CMP #&80
+    BEQ picture_address
+    BCS picture_fill
+    STA hud_n                   \ copy hud_n bytes
+.picture_copy
+    LDA (block), Y
+    INY
+    STY hud_i
+    LDY #0
+    STA (hud_p), Y
+    INC hud_p
+    BNE picture_copied
+    INC hud_p + 1
+.picture_copied
+    LDY hud_i
+    DEC hud_n
+    BNE picture_copy
+    BEQ picture_op
+.picture_fill
+    AND #&7F
+    STA hud_n
+    LDA (block), Y
+    INY
+    STY hud_i
+    LDY #0
+.picture_fill_byte
+    STA (hud_p), Y
+    INC hud_p
+    BNE picture_filled
+    INC hud_p + 1
+.picture_filled
+    DEC hud_n
+    BNE picture_fill_byte
+    LDY hud_i
+    JMP picture_op
+.picture_address
+    LDA (block), Y
+    STA hud_p
+    INY
+    LDA (block), Y
+    STA hud_p + 1
+    INY
+    JMP picture_op
+.picture_done
+    RTS
+
 .high_end
 ASSERT high_end <= &B000
 

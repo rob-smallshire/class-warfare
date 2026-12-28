@@ -5,7 +5,8 @@
 #     micropy classwar-mpy                                 choose robots from the directory robots beside the game
 #     micropy classwar-mpy mine                            choose robots from the directory mine
 #     micropy classwar-mpy robots.spinner-py tracker-py    these robots, one each time a file is named; one will do
-#     micropy classwar-mpy +a maze +s 7 ...                in the arena "maze", the first round with the random seed 7
+#     micropy classwar-mpy +a maze +s 7 ...                in the arena maze (arenas.maze-arn), the first round with
+#                                                          the random seed 7; choosing, LEFT and RIGHT change it
 #     micropy classwar-mpy +m 2:30 ...                     rounds of at most 2 minutes 30 seconds (or +m 2: 2 minutes)
 #     micropy classwar-mpy +t 100 +T ...                   at most 100 ticks, timing the game's parts
 #     micropy classwar-mpy +b ...                          one round, then back to Panos without waiting for a key
@@ -41,34 +42,18 @@ TICKS = 3000                    # the longest battle
 SECONDS = 180                   # and the longest shown, which the clock counts down
 MAX_ROBOTS = 6                  # three colours, two designs
 
-# Each arena: its starts, in pixels, in pairs a half turn apart, so that 2, 4 or 6 robots start fairly; and its
-# walls, as rectangles of cells (left, top, right, bottom, inclusive), each repeated a half turn about the middle.
-# The cells round the edge are walls too. Gaps are 3 cells or more, wide enough for a robot.
-ARENAS = {
-    "open": (
-        [(28, 28), (228, 28), (28, 128)],
-        [(11, 11, 12, 12), (19, 11, 20, 12)],
-    ),
-    "pillars": (
-        [(28, 28), (228, 28), (28, 128)],
-        [(15, 1, 16, 6), (7, 7, 8, 8), (23, 7, 24, 8), (7, 15, 10, 16), (14, 14, 15, 17)],
-    ),
-    "maze": (
-        [(28, 28), (228, 28), (28, 128)],
-        [(5, 5, 12, 5), (5, 6, 5, 10), (19, 5, 26, 5), (26, 6, 26, 10), (15, 1, 16, 4), (15, 9, 16, 13),
-         (9, 15, 13, 16)],
-    ),
-}
+# Arenas are files, in the directory arenas beside the game: see Arena, and arenas/pillars.arn.
+DEFAULT_ARENA = "pillars"
 
 # The screen's colours: black, and three for the robots, the walls' rims in the third. Robot n has colour
 # 1 + n % 3 and design n // 3 (the designs are in tools/tank-shapes.py); every tank's contrast, the ring round its
-# turret and gun, is black.
+# turret and gun, is black. An arena can have its own, which the tanks take too.
 PALETTE = (0, 1, 3, 6)          # black, red, yellow, cyan
 WALL_COLOUR = 3
 TEXT_COLOUR = 2                 # the words of choosing and of the results
 
 # Keys, with the cursor keys as codes (OSBYTE 4, 1) and ESCAPE as a key (OSBYTE 229, 1)
-KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_DOWN, KEY_UP = 27, 13, 32, 138, 139
+KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP = 27, 13, 32, 136, 137, 138, 139
 
 
 # Each design facing north, as four characters (top left, top right, bottom left, bottom right) for the scores:
@@ -104,7 +89,7 @@ class Robot:
         """Whether there is a wall at the pixel (x, y) of the arena."""
         c = x // CELL
         r = y // CELL
-        return not (0 <= c < COLS and 0 <= r < ROWS) or self._game.walls[r * COLS + c] == 1
+        return not (0 <= c < COLS and 0 <= r < ROWS) or self._game.walls[r * COLS + c] != 0
 
 
 class Random:
@@ -142,26 +127,75 @@ def centiseconds():
     return block[0] | block[1] << 8 | block[2] << 16
 
 
+GRID = "#. 123456"               # the characters of an arena's rows
+
+
+class Arena:
+    """An arena, from its file, such as arenas.pillars-arn on Panos or arenas/pillars.arn elsewhere: lines of notes;
+    'name' and words, for the scores' side; 'palette' and the four colours it uses (0 to 7, as VDU 19), black first;
+    and 32 rows of 32 cells, # a wall, . or a space open, 1 to 6 where robots start, their middles at the cell's
+    middle, in pairs a half turn apart, 1 and 2, 3 and 4, 5 and 6. The cells round the edge must be walls. Its
+    picture, if it has one, is the file of the same name with type art: see tools/make-arena.py."""
+
+    def __init__(self, filename):
+        self.filename = filename
+        self.name = robot_name(filename)
+        self.palette = PALETTE
+        try:
+            text = open(filename).read()
+        except OSError:
+            raise ValueError("can't read %s" % filename)
+        rows = []
+        for line in text.split("\n"):
+            line = line.rstrip()
+            words = line.split()
+            if len(line) == COLS and not line.strip(GRID):     # in C: a cell at a time takes seconds here
+                rows.append(line)
+            elif words and words[0] == "name":
+                self.name = line[4:].strip()
+            elif words and words[0] == "palette":
+                try:
+                    self.palette = tuple(int(word) for word in words[1:])
+                except ValueError:
+                    self.palette = ()
+                if len(self.palette) != 4:
+                    raise ValueError("%s: palette needs four colours" % filename)
+        if len(rows) != ROWS:
+            raise ValueError("%s: %d rows of %d cells, not %d" % (filename, len(rows), COLS, ROWS))
+        grid = "".join(rows)
+        if rows[0] != "#" * COLS or rows[-1] != "#" * COLS or \
+                any(row[0] != "#" or row[-1] != "#" for row in rows):
+            raise ValueError("%s: the edge isn't all walls" % filename)
+        self.starts = []
+        for digit in "123456":
+            i = grid.find(digit)
+            if i < 0:
+                break
+            self.starts.append(((i % COLS) * CELL + CELL // 2, (i // COLS) * CELL + CELL // 2))
+            grid = grid.replace(digit, ".")
+        self.walls = grid.replace(".", "\0").replace(" ", "\0").encode()    # not 0 for a wall
+        self.picture_filename = filename[:-3] + "art"
+
+    def picture(self):
+        """Its picture's file, as tools/make-arena.py makes it, open; or None"""
+        try:
+            return open(self.picture_filename, "rb")
+        except OSError:
+            return None
+
+
 class Game:
-    def __init__(self, classes, arena_name, seed, screen=None):
+    def __init__(self, classes, arena, seed, screen=None):
         self.random = Random(seed)
         self.seed = seed
-        self.arena_name = arena_name
-        half_starts, rectangles = ARENAS[arena_name]
-        self.walls = walls = bytearray(COLS * ROWS)
-        last = COLS - 1
-        for i in range(COLS):
-            walls[i] = walls[last * COLS + i] = walls[i * COLS] = walls[i * COLS + last] = 1
-        for left, top, right, bottom in rectangles:
-            for r in range(top, bottom + 1):
-                for c in range(left, right + 1):
-                    walls[r * COLS + c] = walls[(last - r) * COLS + last - c] = 1
-        cwengine.reset(walls)
+        self.arena = arena
+        self.arena_name = arena.name
+        self.walls = arena.walls
+        if len(classes) > len(arena.starts):
+            raise ValueError("%s has starts for %d robots" % (arena.name, len(arena.starts)))
+        cwengine.reset(self.walls)
         size = COLS * CELL
-        starts = []
-        for x, y in half_starts:
-            starts += [(x, y), (size - x, size - y)]
-        starts = starts[:(len(classes) + 1) & ~1]   # the first pairs: as many as the robots, or one more
+        starts = arena.starts[:(len(classes) + 1) & ~1]   # the first pairs: as many as the robots, or one more
         self.random.shuffle(starts)
         self.bodies = []
         for index, cls in enumerate(classes):
@@ -261,11 +295,15 @@ class Screen:
         beeb.osbyte(4, 1)               # the cursor keys as codes
         beeb.osbyte(15, 1)              # and none typed before
         beeb.mode(129)
-        out = [23, 1, 0, 0, 0, 0, 0, 0, 0, 0]                 # no cursor
-        for logical, actual in enumerate(PALETTE):
+        beeb.vdu(23, 1, 0, 0, 0, 0, 0, 0, 0, 0)               # no cursor
+        self.palette(PALETTE)
+        sprites.open()
+
+    def palette(self, colours):
+        out = []
+        for logical, actual in enumerate(colours):
             out += [19, logical, actual, 0, 0, 0]
         beeb.vdu(*out)
-        sprites.open()
 
     def close(self):
         beeb.osbyte(4, 0)
@@ -288,9 +326,9 @@ class Screen:
         # A text window over the cells, cleared to black; then the whole screen again
         beeb.vdu(28, left, bottom, right, top, 17, 128, 12, 26)
 
-    def draw_side(self, names):
+    def draw_side(self, names, arena):
         """The title, and each robot's name, and its tank as it looks facing north, by where the host will draw its
-        health (see the host's scores in host/sprites.asm): the host draws what changes"""
+        health (see the host's scores in host/sprites.asm): the host draws what changes; and the arena's name"""
         self.clear(32, 0, 39, 31)
         out = []
         for design, icon in enumerate(ICONS):
@@ -305,20 +343,43 @@ class Screen:
             row = 4 + index * 4
             out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-7s" % name[:7]]   # the host puts an x in the 8th
             out += [31, 32, row + 1, code, code + 1, 31, 32, row + 2, code + 2, code + 3]
+        out += [17, WALL_COLOUR]
+        for row, words in enumerate(name_lines(arena.name, 8)[:2]):
+            out += [31, 32 + (8 - len(words)) // 2, 27 + row] + [ord(ch) for ch in words]
         beeb.vdu(*out)
 
-    def choose(self, names, chosen, message=None):
-        """Robots chosen from NAMES with the keys, as indexes in the order taken, CHOSEN to start with; or None for
-        ESCAPE. MESSAGE, if any, is shown at the top."""
+    def choose(self, names, chosen, arenas, arena, message=None):
+        """Robots chosen from NAMES with the keys, as indexes in the order taken, CHOSEN to start with, and an arena
+        from ARENAS (Arena or a message why it can't be read, each), index ARENA to start with: (chosen, arena);
+        or None for ESCAPE. MESSAGE, if any, is shown at the top."""
         chosen = list(chosen)
-        top_row, shown = 4, 22
-        state = {"cursor": 0, "first": 0}
+        top_row, shown = 4, 18
+        state = {"cursor": 0, "first": 0, "arena": arena}
         self.clear(0, 0, 31, 31)
         self.text(1, 1, WALL_COLOUR, "Choose the robots")
-        self.text(1, 27, TEXT_COLOUR, "UP, DOWN   choose")
-        self.text(1, 28, TEXT_COLOUR, "SPACE      take or leave out")
+        self.text(1, 26, TEXT_COLOUR, "UP, DOWN   choose")
+        self.text(1, 27, TEXT_COLOUR, "SPACE      take or leave out")
+        self.text(1, 28, TEXT_COLOUR, "LEFT,RIGHT the arena")
         self.text(1, 29, TEXT_COLOUR, "RETURN     fight")
         self.text(1, 30, TEXT_COLOUR, "ESCAPE     back to Panos")
+
+        def current():
+            return arenas[state["arena"]]
+
+        def side():
+            if isinstance(current(), Arena):
+                self.draw_side([names[i] for i in chosen], current())
+
+        def show_arena():
+            here = current()
+            if isinstance(here, Arena):
+                self.palette(here.palette)
+                self.text(1, 23, WALL_COLOUR, "Arena:  < %s >" % here.name[:18], 30)
+                say("")
+            else:
+                self.text(1, 23, WALL_COLOUR, "Arena:  < ? >", 30)
+                say(here)
+            side()
 
         def say(words):
             self.text(1, 2, 1, words[:30], 30)
@@ -343,18 +404,26 @@ class Screen:
                 else:
                     self.text(1, top_row + row, 0, "", 30)
 
-        say(message or "")
         lines()
-        self.draw_side([names[i] for i in chosen])
+        show_arena()
+        say(message or "")
         while True:
             key = self.key()
             cursor = state["cursor"]
             if key == KEY_ESCAPE:
                 return None
             if key == KEY_RETURN:
-                if chosen:
-                    return chosen
-                say("Take a robot first, with SPACE")
+                if not isinstance(current(), Arena):
+                    say("Choose an arena that works")
+                elif len(chosen) > len(current().starts):
+                    say("Room for %d robots here" % len(current().starts))
+                elif chosen:
+                    return chosen, state["arena"]
+                else:
+                    say("Take a robot first, with SPACE")
+            elif key in (KEY_LEFT, KEY_RIGHT):
+                state["arena"] = (state["arena"] + (1 if key == KEY_RIGHT else -1)) % len(arenas)
+                show_arena()
             elif key in (KEY_UP, KEY_DOWN) and names:
                 state["cursor"] = new = max(0, min(len(names) - 1, cursor + (1 if key == KEY_DOWN else -1)))
                 if new < state["first"]:
@@ -377,13 +446,14 @@ class Screen:
                     say("At most %d robots" % MAX_ROBOTS)
                     continue
                 say("")
-                self.draw_side([names[i] for i in chosen])
+                side()
 
     def start(self, game, seconds):
         self.game = game
         self.clear(0, 0, 31, 31)
-        self.draw_arena()
-        self.draw_side([body.name for body in game.bodies])
+        self.palette(game.arena.palette)
+        self.draw_arena(game.arena)
+        self.draw_side([body.name for body in game.bodies], game.arena)
         for body in game.bodies:
             sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
@@ -423,10 +493,23 @@ class Screen:
             if key in (KEY_SPACE, KEY_RETURN, KEY_ESCAPE):
                 return key
 
-    def draw_arena(self):
-        # The walls, rimmed where open, as characters from 224 up (cwengine.arena_vdu): made in C, as in Python on
-        # the 32016 working out each cell took seconds
-        beeb.vdu(cwengine.arena_vdu(224, WALL_COLOUR))
+    def draw_arena(self, arena):
+        # Its picture, put straight into the screen by the host while the sprites are stopped; or, if it has none,
+        # its walls, rimmed where open, as characters from 224 up (cwengine.arena_vdu: made in C, as in Python on
+        # the 32016 working out each cell took seconds)
+        picture = arena.picture()
+        if picture:
+            # A piece at a time: by now the heap may have no room for the whole
+            more = False
+            while True:
+                piece = picture.read(512)
+                if not piece:
+                    break
+                sprites.picture(piece, more)
+                more = True
+            picture.close()
+        else:
+            beeb.vdu(cwengine.arena_vdu(224, WALL_COLOUR))
 
 
 def robot_files(dirname):
@@ -441,9 +524,31 @@ def robot_files(dirname):
 
 
 def robot_name(filename):
-    """A robot file's name without its directory or type: tracker for robots.tracker-py"""
+    """A file's name without its directory or type: tracker for robots.tracker-py"""
     name = filename[filename.rfind(os.sep) + 1:]
-    return name[:-3] if name[-3:] in ("-py", ".py") else name
+    i = name.rfind("-" if os.sep == "." else ".")
+    return name[:i] if i > 0 else name
+
+
+def name_lines(words, width):
+    """WORDS in lines of at most WIDTH characters"""
+    lines = []
+    for word in words.split():
+        if lines and len(lines[-1]) + 1 + len(word) <= width:
+            lines[-1] += " " + word
+        else:
+            lines.append(word[:width])
+    return lines
+
+
+def arena_files(dirname):
+    """The arenas' files in a directory, as robot_files"""
+    suffix = "-arn" if os.sep == "." else ".arn"
+    try:
+        names = os.listdir(dirname)
+    except (AttributeError, OSError):
+        return []
+    return sorted(dirname + os.sep + name for name in names if name.endswith(suffix))
 
 
 def is_directory(name):
@@ -453,10 +558,10 @@ def is_directory(name):
         return False
 
 
-def robots_dirname(game_filename):
-    """The directory robots beside the game's own file"""
+def beside_game(game_filename, dirname):
+    """The directory DIRNAME beside the game's own file"""
     i = game_filename.rfind(os.sep)
-    return game_filename[:i + 1] + "robots" if i >= 0 else "robots"
+    return game_filename[:i + 1] + dirname if i >= 0 else dirname
 
 
 def load(filename):
@@ -476,7 +581,7 @@ def load(filename):
 
 def main(argv):
     args = argv[1:]
-    arena = "pillars"
+    arena_name = DEFAULT_ARENA
     seed = 1
     ticks = TICKS
     seconds = SECONDS
@@ -489,7 +594,7 @@ def main(argv):
         if args[i][:1] == "+":
             args[i] = "-" + args[i][1:]
         if args[i] == "-a":
-            arena = args[i + 1]
+            arena_name = args[i + 1]
             i += 2
         elif args[i] == "-s":
             seed = int(args[i + 1])
@@ -512,9 +617,10 @@ def main(argv):
             i += 1
 
     # Robots named, or a directory to choose from: the one named, else robots beside the game
+    game_filename = argv[0] if argv else ""
     dirname = None
     if not names:
-        dirname = robots_dirname(argv[0] if argv else "")
+        dirname = beside_game(game_filename, "robots")
     elif len(names) == 1 and is_directory(names[0]):
         dirname = names[0]
     filenames = names
@@ -524,6 +630,27 @@ def main(argv):
             print("classwar: no robots in %s" % dirname)
             return
     choosing = dirname is not None and sprites is not None and not once
+
+    # The arenas, each an Arena, or why it can't be read; the one named first
+    arenas_dirname = beside_game(game_filename, "arenas")
+    arenas = []
+    for filename in arena_files(arenas_dirname):
+        try:
+            arenas.append(Arena(filename))
+        except ValueError as e:
+            arenas.append(str(e))
+    names_of_arenas = [arena.name.lower() if isinstance(arena, Arena) else "" for arena in arenas]
+    files_of_arenas = [robot_name(filename) for filename in arena_files(arenas_dirname)]
+    if arena_name in files_of_arenas:
+        arena = files_of_arenas.index(arena_name)
+    elif arena_name.lower() in names_of_arenas:
+        arena = names_of_arenas.index(arena_name.lower())
+    else:
+        print("classwar: no arena %s in %s" % (arena_name, arenas_dirname))
+        return
+    if not isinstance(arenas[arena], Arena):
+        print("classwar: %s" % arenas[arena])
+        return
     if not choosing:
         filenames = filenames[:MAX_ROBOTS] if dirname is not None else filenames
     loaded = {}
@@ -553,8 +680,11 @@ def main(argv):
             screen = Screen()
             screen.open()
         try:
-            game = Game(classes, arena, seed, screen)
+            game = Game(classes, arenas[arena], seed, screen)
             ranked = game.play(ticks, timing, seconds)
+        except ValueError as e:
+            print("classwar: %s" % e)
+            return
         finally:
             if screen:
                 screen.close()
@@ -569,9 +699,10 @@ def main(argv):
             while True:
                 files = filenames
                 if choosing:
-                    chosen = screen.choose(names, chosen, message)
-                    if chosen is None:
+                    choice = screen.choose(names, chosen, arenas, arena, message)
+                    if choice is None:
                         break
+                    chosen, arena = choice
                     files = [filenames[i] for i in chosen]
                     message = None
                 if any(filename not in loaded for filename in files):
@@ -583,7 +714,7 @@ def main(argv):
                         raise
                     message = "%s: %s" % (type(e).__name__, e)
                     continue
-                game = Game(classes, arena, seed + rounds, screen)
+                game = Game(classes, arenas[arena], seed + rounds, screen)
                 ranked = game.play(ticks, timing, seconds)
                 rounds += 1
                 again = ["SPACE      choose again"] if choosing else \

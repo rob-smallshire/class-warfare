@@ -21,7 +21,8 @@
 #define CALL_AREA (CODE + 27)
 #define CALL_SCORES (CODE + 30)
 #define CALL_CLOCK (CODE + 33)
-#define TABLES 36           /* where in the code the line tables' addresses are */
+#define CALL_PICTURE (CODE + 36)
+#define TABLES 39           /* where in the code the line tables' addresses are */
 #define FIRE_ENTRIES 15
 
 #define TARGET_ENTRIES 20   /* the most entries a targets call carries */
@@ -291,6 +292,115 @@ int bs_clock(int seconds) {
         p[1] = bcd(seconds % 60);
     }
     return bh_call_bank(BH_BANK_PRIVATE, CALL_CLOCK, p, 2, 0);
+}
+
+/* The arena's picture: operations (see beebsprites.h), in pieces, packed into calls of the host's picture, each at most
+ * BH_CALL_MAX bytes and starting at the address it writes; an operation is split where it would cross the end of a
+ * text row's 512 bytes, as the next row is 640 bytes on in the screen, and where a piece ends. */
+static unsigned char picture_block[BH_CALL_MAX];
+static int picture_length;
+static unsigned picture_offset, picture_n;     /* bytes of the picture done; and left of the operation */
+static int picture_state;                      /* 0 an operation next, 1 a fill's byte, 2 a copy's bytes */
+
+static int picture_flush(void) {
+    int status = 0;
+    if (picture_length > 0) {
+        picture_block[picture_length++] = 0;
+        status = bh_call_bank(BH_BANK_PRIVATE, CALL_PICTURE, picture_block, picture_length, 0);
+    }
+    picture_length = 0;
+    return status;
+}
+
+static void picture_address(void) {
+    unsigned offset = picture_offset;
+    unsigned address = BS_SCREEN + (offset / BS_PICTURE_ROW) * BS_SCREEN_ROW + offset % BS_PICTURE_ROW;
+    picture_block[picture_length++] = 0x80;
+    picture_block[picture_length++] = address & 0xff;
+    picture_block[picture_length++] = address >> 8;
+}
+
+/* Room for N more bytes of operations, and the 0 that ends them: a new call if need be, which starts at the address */
+static int picture_room(int n) {
+    int status = 0;
+    if (picture_length > 0 && picture_length + n + 1 > BH_CALL_MAX) {
+        status = picture_flush();
+    }
+    if (picture_length == 0) {
+        picture_address();
+    }
+    return status;
+}
+
+/* After K more bytes: at the start of a text row, the address again, in this call or (as it starts) the next */
+static int picture_advance(unsigned k) {
+    picture_offset += k;
+    picture_n -= k;
+    if (picture_offset % BS_PICTURE_ROW == 0 && picture_offset < BS_PICTURE_BYTES && picture_length > 0) {
+        if (picture_length + 3 + 1 > BH_CALL_MAX) {
+            return picture_flush();
+        }
+        picture_address();
+    }
+    return 0;
+}
+
+int bs_picture_part(const unsigned char *operations, unsigned length, int more) {
+    unsigned i = 0;
+    int status = 0;
+    if (!more) {
+        picture_offset = picture_n = 0;
+        picture_state = 0;
+        picture_length = 0;
+    }
+    while (status == 0 && i < length) {
+        if (picture_state == 0) {
+            unsigned code = operations[i++];
+            picture_n = code & 0x7f;
+            if (picture_n == 0 || picture_offset + picture_n > BS_PICTURE_BYTES) {
+                return BS_ERANGE;
+            }
+            picture_state = code > 0x80 ? 1 : 2;
+        } else if (picture_state == 1) {
+            unsigned char byte = operations[i++];
+            while (status == 0 && picture_n > 0) {
+                unsigned room = BS_PICTURE_ROW - picture_offset % BS_PICTURE_ROW;
+                unsigned k = picture_n < room ? picture_n : room;
+                status = picture_room(2);
+                picture_block[picture_length++] = 0x80 | k;
+                picture_block[picture_length++] = byte;
+                if (status == 0) {
+                    status = picture_advance(k);
+                }
+            }
+            picture_state = 0;
+        } else {
+            unsigned room = BS_PICTURE_ROW - picture_offset % BS_PICTURE_ROW;
+            unsigned k = picture_n < room ? picture_n : room, space;
+            k = k < length - i ? k : length - i;
+            status = picture_room(2);
+            space = BH_CALL_MAX - 2 - picture_length;
+            k = k < space ? k : space;
+            picture_block[picture_length++] = k;
+            memcpy(picture_block + picture_length, operations + i, k);
+            picture_length += k;
+            i += k;
+            if (status == 0) {
+                status = picture_advance(k);
+            }
+            if (picture_n == 0) {
+                picture_state = 0;
+            }
+        }
+    }
+    if (status == 0) {
+        status = picture_flush();
+    }
+    return status;
+}
+
+int bs_picture(const unsigned char *operations, unsigned length) {
+    return bs_picture_part(operations, length, 0);
 }
 
 int bs_rate(int fields) {

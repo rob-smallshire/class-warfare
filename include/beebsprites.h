@@ -125,6 +125,20 @@ int bs_scores(const int *health, int count);
 #define BS_CLOCK_MAX (99 * 60 + 59)
 int bs_clock(int seconds);
 
+/* An arena's picture, put into the screen while the sprites are stopped, for them to keep under them: the 256 by 256
+ * pixels of text columns 0 to 31, as BS_PICTURE_BYTES of MODE 1's screen memory in the order of the screen, each text
+ * row's 512 bytes in turn (8 bytes down each character cell, then the next cell along). OPERATIONS make them:
+ *   1 to &7F, then that many bytes           the bytes
+ *   &81 to &FF, then a byte                  the byte, &01 to &7F times
+ * 0, or a negative code. */
+#define BS_PICTURE_ROW 512
+#define BS_PICTURE_BYTES (32 * BS_PICTURE_ROW)
+#define BS_SCREEN 0x3000
+#define BS_SCREEN_ROW 640
+int bs_picture(const unsigned char *operations, unsigned length);
+/* The same in pieces, split anywhere: MORE 0 for the first, 1 for each after it */
+int bs_picture_part(const unsigned char *operations, unsigned length, int more);
+
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);
 

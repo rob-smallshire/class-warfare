@@ -6,7 +6,7 @@
 The disc is Beebium's Panos disc (from its preset model-b-plus-32016-copro) with a directory ClassWar holding
 micropy, a MicroPython linked with the game's modules, cwengine and sprites; the game as classwar-py and, compiled to
 bytecode by mpy-cross from PyPI (through uvx), as classwar-mpy, which starts more than a minute sooner; the robots in
-robots; and classwar-cmd, which shows the cover (splash-scr, from art/splash.png by tools/make-splash.py, with
+robots; the arenas, with their pictures, in arenas; and classwar-cmd, which shows the cover (splash-scr, from art/splash.png by tools/make-splash.py, with
 setup-vdu) while the game starts. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
 ~/Code/panos-micropython by default):
 
@@ -98,6 +98,8 @@ def main():
             Image.open(GAME_DIRPATH / "art" / "splash.png"), "none")))
         for robot_filepath in sorted((GAME_DIRPATH / "robots").glob("*.py")):
             put(game, f"robots.{robot_filepath.stem}-py", robot_filepath.read_bytes())
+        for arena_filepath in sorted((GAME_DIRPATH / "arenas").glob("*.ar[nt]")):
+            put(game, f"arenas.{arena_filepath.stem}-{arena_filepath.suffix[1:]}", arena_filepath.read_bytes())
     print(f"make-disc: {out_dirpath / 'classwar.dat'}, with micropy of {len(program)} bytes")
 
 

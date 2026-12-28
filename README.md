@@ -11,13 +11,14 @@ directory, and in the game's directory type:
 
     classwar
 
-The cover shows while the game starts. Then choose the robots, with the cursor keys and SPACE, and press RETURN to
-fight. ESCAPE stops a round; the results stay in the arena until a key, which goes back to choosing, as before.
+The cover shows while the game starts. Then choose the robots, with UP, DOWN and SPACE, and the arena, with LEFT and
+RIGHT, and press RETURN to fight. ESCAPE stops a round; the results stay in the arena until a key, which goes back to choosing, as before.
 ESCAPE there goes back to Panos, to edit a robot. Other ways to start:
 
     micropy classwar-mpy mine                              choose from the directory mine
     micropy classwar-mpy robots.tracker-py mine-py         these robots, with no choosing: one will do, to try it
-    micropy classwar-mpy +a maze +m 2:30 ...               the maze arena, rounds of at most 2 minutes 30 seconds
+    micropy classwar-mpy +a bloc +m 2:30 ...               in Eastern Bloc (arenas.bloc-arn), rounds of at most
+                                                           2 minutes 30 seconds
 
 Nothing here has run on real hardware: only in emulation, in [Beebium](https://github.com/rob-smallshire/beebium).
 
@@ -25,7 +26,9 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 
 | | |
 |---|---|
-| `classwar.py` | the game: the arenas, the robots' turns, the screen's furniture |
+| `classwar.py` | the game: the robots' turns, choosing, the screen's furniture |
+| `arenas/` | the arenas: each a text file of its walls, starts and colours, and its picture (see below) |
+| `art/arenas/`, `tools/make-arena.py` | the arenas' pictures, painted by the tool, and the tool, which paints them and makes them into the game's |
 | `cmodules/cwengine` | its engine, a MicroPython C module: the robots' bodies, the bullets, the senses, the moves sent to the host |
 | `cmodules/sprites` | the `sprites` module, for MicroPython on Panos |
 | `host/sprites.asm`, `include/`, `src/` | the tanks themselves: 6502 code drawing them in the host, and the C library that drives it ([docs/sprites.md](docs/sprites.md)) |
@@ -70,6 +73,26 @@ classwar-py, the same game from its source, takes more than a minute longer to s
 the first time takes a few seconds too, as MicroPython compiles it; after that it is kept for the next round.
 
 `tools/make-splash.py --preview cover.png` shows how the cover looks in MODE 1's four colours.
+
+## Arenas
+
+An arena is a text file in `arenas`, which can be edited in the Panos editor: notes; `name` and the words shown under
+the scores; `palette` and its four colours (VDU 19's 0 to 7, black first: the tanks take the other three); and 32 rows
+of 32 cells, each 8 pixels square, `#` a wall, `.` open, and `1` to `6` where the robots start, in pairs a half
+turn apart (`1` and `2`, `3` and `4`, `5` and `6`) so that starting is fair. The cells round the edge are walls.
+
+Its picture, NAME.art beside it, is what the screen shows: any picture at all, painted or drawn, as long as its
+walls are about where the cells are. A tank stops at a wall cell, wherever the picture puts its edge, so a tree's
+crown can spill over or fall short of its cells. Without a picture the walls are drawn as outlines. The host puts the
+picture into the screen before the round, and the tanks are drawn over it and keep it.
+
+    uv run --with pillow python tools/make-arena.py draw arenas/garden.arn garden     paint art/arenas/garden.png
+    uv run --with pillow python tools/make-arena.py convert arenas/garden.arn \
+        --preview build/garden-check.png                                            make arenas/garden.art from it
+
+`draw` paints a picture from the walls in a theme (bloc, garden or works). `convert` turns any picture, at any size,
+drawn square as the screen shows it, into the arena's colours; its preview outlines the wall cells and marks the
+starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
 
 ## The rules
 
