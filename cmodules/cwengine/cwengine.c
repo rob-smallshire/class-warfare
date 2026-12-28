@@ -15,8 +15,12 @@
 //   cwengine.state(n) -> (alive, health, shots, hits)
 //   cwengine.alive() -> count
 //   cwengine.display(on)                  whether to send moves to the host (built with the sprites module only)
-//   cwengine.show()                       after a step: the robots' places to the host, as a tick, after at least
-//                                         MIN_FIELDS fields since the last
+//   cwengine.show()                       after a step: the robots' and bullets' places to the host, as a tick,
+//                                         after at least MIN_FIELDS fields since the last
+//
+// The host draws the robots and bullets gliding to the places sent at each tick, so that what is drawn is where the
+// engine had them a tick before. A bullet that hits something is sent to where it hit, to vanish there, and the
+// sparks of the hit, and the robot's going if it was its last, are sent a tick later, when the bullet gets there.
 //
 // All in integers, with the same tables everywhere, so that a battle goes the same on the host as on Panos.
 
@@ -47,7 +51,8 @@
 #define RADAR_RANGE 240
 #define AHEAD_RANGE 160
 #define REACH 7
-#define CLOSE 14
+#define CLOSE 16            // robots' middles keep this far apart, in x or in y: a tank, gun and all, reaches 8 pixels
+                            // from its middle, so that tanks never overlap, which the host can't draw
 #define HIT 7
 #define MIN_FIELDS 3
 
@@ -71,21 +76,39 @@ typedef struct {
     int bumped, hurt, alive;
     int shots, hits;
     int colour;
+    int visible;            // drawn: alive, as of a tick before
 } body_t;
 
 typedef struct {
     int x16, y16, dx16, dy16;
     int owner;              // -1: the slot is free
+    int sx16, sy16;         // where it was fired from
+    int colour;
+    int fresh;              // fired since the last show: put it where it was fired from first
+    int ended;              // stopped since the last show, at x16 and y16: to vanish there
 } bullet_t;
+
+#define SPARKS 8            // the host's bullets after the game's, for the sparks of hits
+#define BLASTS 4            // hits a tick that make sparks
+
+typedef struct {
+    int x, y;               // where, in pixels
+    int big;                // the robot's last
+} blast_t;
 
 static unsigned char walls[COLS * ROWS];
 static body_t bodies[MAX_BODIES];
 static int body_count;
 static bullet_t bullets[MAX_BULLETS];
 static int displaying;
+static int next_slot;       // where to look for a free bullet first: slots are used in turn
+static blast_t blasts[BLASTS];
+static int blast_count;
 #if MICROPY_PY_SPRITES
+static blast_t due_blasts[BLASTS];
+static int due_count;
 static unsigned last_field;
-static int predicted = 4 * 16;
+static int next_spark;
 #endif
 
 static int sin16(int heading) {
@@ -201,7 +224,13 @@ static mp_obj_t cw_reset(mp_obj_t walls_in) {
     body_count = 0;
     for (i = 0; i < MAX_BULLETS; i++) {
         bullets[i].owner = -1;
+        bullets[i].fresh = bullets[i].ended = 0;
     }
+    next_slot = 0;
+    blast_count = 0;
+    #if MICROPY_PY_SPRITES
+    due_count = 0;
+    #endif
     displaying = 0;
     return mp_const_none;
 }
@@ -227,6 +256,7 @@ static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body->bumped = 0;
     body->hurt = 0;
     body->alive = 1;
+    body->visible = 1;
     body->shots = 0;
     body->hits = 0;
     return MP_OBJ_NEW_SMALL_INT(body_count++);
@@ -326,15 +356,22 @@ static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_orders_obj, 4, 4, cw_orders);
 static mp_obj_t cw_fire(mp_obj_t n_in) {
     body_t *body = get_body(n_in);
     bullet_t *bullet;
-    int slot, c, s;
+    int slot, i, c, s;
     if (!body->alive || body->gun) {
         return mp_const_false;
     }
-    for (slot = 0; slot < MAX_BULLETS && bullets[slot].owner >= 0; slot++) {
+    // The next free slot in turn, so that a slot just freed, whose bullet the host may still be drawing on its way to
+    // what it hit, is used last
+    for (i = 0; i < MAX_BULLETS; i++) {
+        slot = (next_slot + i) % MAX_BULLETS;
+        if (bullets[slot].owner < 0 && !bullets[slot].ended) {
+            break;
+        }
     }
-    if (slot == MAX_BULLETS) {
+    if (i == MAX_BULLETS) {
         return mp_const_false;
     }
+    next_slot = (slot + 1) % MAX_BULLETS;
     c = cos16(body->turret);
     s = sin16(body->turret);
     bullet = &bullets[slot];
@@ -343,20 +380,12 @@ static mp_obj_t cw_fire(mp_obj_t n_in) {
     bullet->y16 = body->y16 - s * 9;
     bullet->dx16 = c * BULLET_SPEED;
     bullet->dy16 = -s * BULLET_SPEED;
+    bullet->sx16 = bullet->x16;
+    bullet->sy16 = bullet->y16;
+    bullet->colour = body->colour;
+    bullet->fresh = displaying;
     body->gun = RELOAD;
     body->shots++;
-    #if MICROPY_PY_SPRITES
-    if (displaying) {
-        struct bs_shot shot;
-        shot.bullet = slot;
-        shot.x = (bullet->x16 >> 4) - 1;
-        shot.y = (bullet->y16 >> 4) - 1;
-        shot.colour = body->colour;
-        shot.dx = (long)bullet->dx16 * 16 / predicted;      // its step a field, from its step a tick
-        shot.dy = (long)bullet->dy16 * 16 / predicted;
-        bs_fire(&shot, 1);
-    }
-    #endif
     return mp_const_true;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_fire_obj, cw_fire);
@@ -411,17 +440,15 @@ static mp_obj_t cw_step(void) {
                 body->health = 0;
                 body->alive = 0;
             }
+            if (displaying && blast_count < BLASTS) {
+                blasts[blast_count].x = bullet->x16 >> 4;
+                blasts[blast_count].y = bullet->y16 >> 4;
+                blasts[blast_count].big = !body->alive;
+                blast_count++;
+            }
         }
         bullet->owner = -1;
-        #if MICROPY_PY_SPRITES
-        if (displaying) {
-            struct bs_target gone;
-            gone.sprite = i;
-            gone.x = gone.y = gone.hull = gone.turret = gone.colour = gone.fields = gone.jump = gone.vanish = 0;
-            gone.hidden = 1;
-            bs_bullets(&gone, 1, 0);
-        }
-        #endif
+        bullet->ended = displaying;
     }
     return mp_const_none;
 }
@@ -454,9 +481,41 @@ static void check(int status) {
     }
 }
 
+// Sparks: 8 ways round, turned by a little for each hit, out this many pixels in this many fields
+#define SPARK_REACH 12
+#define SPARK_FIELDS 24
+#define BIG_SPARK_REACH 24
+#define BIG_SPARK_FIELDS 48
+
+static struct bs_target entries[MAX_BULLETS * 2 + BLASTS * SPARKS * 2];
+
+static int clamp_int(int value, int low, int high) {
+    return value < low ? low : value > high ? high : value;
+}
+
+// An entry for bullet SLOT: to (x, y), its top left pixel, in the number of fields predicted, or at once
+static struct bs_target *bullet_entry(int *count, int slot, int x, int y, int colour, int fields, int jump,
+                                      int vanish) {
+    struct bs_target *entry = &entries[(*count)++];
+    entry->sprite = slot;
+    entry->x = clamp_int(x, 0, BS_BULLET_MAX_X);
+    entry->y = clamp_int(y, 0, BS_BULLET_MAX_Y);
+    entry->hull = entry->turret = 0;
+    entry->colour = colour;
+    entry->fields = fields;
+    entry->hidden = 0;
+    entry->jump = jump;
+    entry->vanish = vanish;
+    return entry;
+}
+
 static void send_places(int flags, int jump) {
     struct bs_target targets[MAX_BODIES];
-    int i;
+    bullet_t *bullet;
+    blast_t *blast;
+    int i, k, count, sparks, reach, fields, turn, x, y;
+
+    // The robots, a dead one shown until the bullet that killed it gets there
     for (i = 0; i < body_count; i++) {
         targets[i].sprite = i;
         targets[i].x = (bodies[i].x16 >> 4) - BS_WINDOW / 2;     // the tank's window, its middle on the body's
@@ -465,11 +524,56 @@ static void send_places(int flags, int jump) {
         targets[i].turret = (bodies[i].turret >> 2) & 63;
         targets[i].colour = 0;
         targets[i].fields = 0;
-        targets[i].hidden = !bodies[i].alive;
+        targets[i].hidden = !bodies[i].visible;
         targets[i].jump = jump;
         targets[i].vanish = 0;
+        bodies[i].visible = bodies[i].alive;
     }
     check(bs_target(targets, body_count, flags));
+
+    // The bullets: one fired goes first to where it was fired from; one that stopped, to where it stopped, to vanish
+    count = 0;
+    for (i = 0; i < MAX_BULLETS; i++) {
+        bullet = &bullets[i];
+        if (bullet->fresh) {
+            bullet_entry(&count, i, (bullet->sx16 >> 4) - 1, (bullet->sy16 >> 4) - 1, bullet->colour, 1, 1, 0);
+            bullet->fresh = 0;
+        }
+        if (bullet->owner >= 0 || bullet->ended) {
+            bullet_entry(&count, i, (bullet->x16 >> 4) - 1, (bullet->y16 >> 4) - 1, bullet->colour, 0, 0,
+                         bullet->ended);
+            bullet->ended = 0;
+        }
+    }
+
+    // The sparks of last tick's hits, now that their bullets are there: each put at the hit, then flying out to
+    // vanish
+    for (i = 0; i < due_count; i++) {
+        blast = &due_blasts[i];
+        sparks = SPARKS;
+        reach = blast->big ? BIG_SPARK_REACH : SPARK_REACH;
+        fields = blast->big ? BIG_SPARK_FIELDS : SPARK_FIELDS;
+        turn = (blast->x * 7 + blast->y * 13) & 31;
+        for (k = 0; k < sparks; k++) {
+            int heading = turn + k * 256 / sparks;
+            int distance = reach - (k % 3) * reach / 4;
+            int slot = MAX_BULLETS + next_spark;
+            next_spark = (next_spark + 1) % SPARKS;
+            x = blast->x - 1;
+            y = blast->y - 1;
+            bullet_entry(&count, slot, x, y, k % 2 ? 1 : 2, 1, 1, 0);
+            bullet_entry(&count, slot, x + cos16(heading) * distance / 16, y - sin16(heading) * distance / 16,
+                         k % 2 ? 1 : 2, fields, 0, 1);
+        }
+    }
+    for (i = 0; i < blast_count; i++) {
+        due_blasts[i] = blasts[i];
+    }
+    due_count = blast_count;
+    blast_count = 0;
+    if (count) {
+        check(bs_bullets(entries, count, 0));
+    }
 }
 #endif
 
@@ -501,7 +605,6 @@ static mp_obj_t cw_show(void) {
         check(bs_status(&status));
     } while (((status.fields - last_field) & 0xffff) < MIN_FIELDS);
     last_field = status.fields;
-    predicted = status.predicted ? status.predicted : 16;
     send_places(BS_TICK, 0);
     #endif
     return mp_const_none;

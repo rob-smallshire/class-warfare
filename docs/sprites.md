@@ -66,5 +66,9 @@ are 64ths of a turn, anticlockwise from east (0) through north (16).
 | `sprites.status()` | `(fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)` |
 | `sprites.screen()`, `sprites.forget()` | after the screen moves, or is cleared |
 
-At 25 frames a second the host has time for six tanks moving and turning, and 24 fired bullets.
+At 25 frames a second the host has time for six tanks moving and turning, and 32 bullets. The game uses 24 for
+its shells, which it sends a target each tick, as it does the tanks, so that a shell is drawn where it was a tick
+before, as the tanks are, and vanishes where it hit; and 8 for the sparks of a hit, which fly out from where the
+shell hit and vanish.
+
 `examples/sprites_demo.py` has six tanks circling and firing.

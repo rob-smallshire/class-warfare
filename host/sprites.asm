@@ -88,7 +88,7 @@ USER_VIA_ACR = &FE6B
 USER_VIA_IER = &FE6E
 
 SPRITES = 6                 \ the tanks
-BULLETS = 24
+BULLETS = 32                 \ 24 for the game's shells, 8 for the sparks of a hit
 BULLET_MAX_X = 318
 BULLET_MAX_Y = 254
 OBJECTS = SPRITES + BULLETS \ things that move: tanks 0 to 5, then bullets

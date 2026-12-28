@@ -36,7 +36,7 @@
 #define BS_WINDOW 16
 #define BS_MAX_X 300
 #define BS_MAX_Y 240
-#define BS_BULLETS 24
+#define BS_BULLETS 32
 #define BS_BULLET_MAX_X 318   /* bullets are 2 by 2 pixels */
 #define BS_BULLET_MAX_Y 254
 

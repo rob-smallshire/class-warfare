@@ -99,7 +99,7 @@ static void place(int i) {
 
 /* Bullets: streams across the arena, left to right and right to left, each row at its own speed, through the
  * tanks' circles; each comes round again from the far side */
-#define BULLETS BS_BULLETS
+#define BULLETS 24          /* the game's shells; the host's other 8 are its sparks */
 #define TARGETED 12         /* bullets given targets each tick: 24 is too many for the host */
 static struct bs_target bullets[BULLETS];
 static struct bs_shot shots[BULLETS];
@@ -242,7 +242,10 @@ int main(void) {
     bs_status(&after_status);
     printf("     40 ticks of 5 fields: predicted %d.%02d fields, last %d\n", after_status.predicted / 16,
            after_status.predicted % 16 * 100 / 16, after_status.last_interval);
-    check(after_status.predicted >= 5 * 16 - 4 && after_status.predicted <= 5 * 16 + 4, "the prediction is 5 fields");
+    /* To within a field: a tick sent late, its call waiting while the host draws a frame, makes the next early, and
+     * the prediction follows the last few intervals */
+    check(after_status.predicted >= 5 * 16 - 16 && after_status.predicted <= 5 * 16 + 16,
+          "the prediction is 5 fields, to within one");
     run(20, 10);
     bs_status(&after_status);
     printf("     then 20 ticks of 10 fields: predicted %d.%02d fields, last %d\n", after_status.predicted / 16,
