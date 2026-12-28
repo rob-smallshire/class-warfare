@@ -22,7 +22,8 @@
 #define CALL_SCORES (CODE + 30)
 #define CALL_CLOCK (CODE + 33)
 #define CALL_PICTURE (CODE + 36)
-#define TABLES 39           /* where in the code the line tables' addresses are */
+#define CALL_SOUND (CODE + 39)
+#define TABLES 42           /* where in the code the line tables' addresses are */
 #define FIRE_ENTRIES 15
 
 #define TARGET_ENTRIES 20   /* the most entries a targets call carries */
@@ -397,6 +398,15 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more) 
         status = picture_flush();
     }
     return status;
+}
+
+int bs_sound(int sound) {
+    unsigned char block[1];
+    if (sound < 0 || sound > BS_SOUND_BOOM) {
+        return BS_ERANGE;
+    }
+    block[0] = sound;
+    return bh_call_bank(BH_BANK_PRIVATE, CALL_SOUND, block, 1, 0);
 }
 
 int bs_picture(const unsigned char *operations, unsigned length) {

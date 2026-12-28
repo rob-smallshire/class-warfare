@@ -306,6 +306,8 @@ class Screen:
         beeb.vdu(*out)
 
     def close(self):
+        for channel in range(4, 8):
+            beeb.osbyte(21, channel)    # the sounds stopped: Planetoid's tones last until the next
         beeb.osbyte(4, 0)
         beeb.osbyte(229, 0)
         beeb.osbyte(15, 1)

@@ -26,6 +26,7 @@
 // The host draws the robots and bullets gliding to the places sent at each tick, so that what is drawn is where the
 // engine had them a tick before. A bullet that hits something is sent to where it hit, to vanish there, and the
 // sparks of the hit, and the robot's going if it was its last, are sent a tick later, when the bullet gets there.
+// With each tick's moves the host is asked for the weightiest of its sounds: a shot, a hit, a robot destroyed.
 //
 // All in integers, with the same tables everywhere, so that a battle goes the same on the host as on Panos.
 
@@ -607,7 +608,7 @@ static void send_places(int flags, int jump) {
     struct bs_target targets[MAX_BODIES];
     bullet_t *bullet;
     blast_t *blast;
-    int i, k, count, sparks, reach, fields, turn, x, y;
+    int i, k, count, sparks, reach, fields, turn, x, y, sound = -1;
 
     // The robots, a dead one shown until the bullet that killed it gets there
     for (i = 0; i < body_count; i++) {
@@ -632,6 +633,7 @@ static void send_places(int flags, int jump) {
         if (bullet->fresh) {
             bullet_entry(&count, i, (bullet->sx16 >> 4) - 1, (bullet->sy16 >> 4) - 1, bullet->colour, 1, 1, 0);
             bullet->fresh = 0;
+            sound = sound > BS_SOUND_SHOT ? sound : BS_SOUND_SHOT;
         }
         if (bullet->owner >= 0 || bullet->ended) {
             bullet_entry(&count, i, (bullet->x16 >> 4) - 1, (bullet->y16 >> 4) - 1, bullet->colour, 0, 0,
@@ -648,6 +650,8 @@ static void send_places(int flags, int jump) {
         reach = blast->big ? BIG_SPARK_REACH : SPARK_REACH;
         fields = blast->big ? BIG_SPARK_FIELDS : SPARK_FIELDS;
         turn = (blast->x * 7 + blast->y * 13) & 31;
+        k = blast->big ? BS_SOUND_BOOM : BS_SOUND_HIT;
+        sound = sound > k ? sound : k;
         for (k = 0; k < sparks; k++) {
             int heading = turn + k * 256 / sparks;
             int distance = reach - (k % 3) * reach / 4;
@@ -667,6 +671,10 @@ static void send_places(int flags, int jump) {
     blast_count = 0;
     if (count) {
         check(bs_bullets(entries, count, 0));
+    }
+    // And the tick's weightiest sound: a tank destroyed, a hit, or a shot, as they are drawn
+    if (sound >= 0) {
+        check(bs_sound(sound));
     }
 }
 #endif

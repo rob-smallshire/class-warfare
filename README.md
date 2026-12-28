@@ -3,7 +3,8 @@
 Robots written as Python classes fight in an arena. The game runs on the BBC Micro's 32016 second processor, in
 [MicroPython for Acorn Panos](https://github.com/rob-smallshire/panos-micropython); the BBC Micro itself, a B+,
 draws the battle at 25 frames a second with the game's own sprite code, moving each robot smoothly between the
-places the game sends it a few times a second. The sprite code reaches the host through
+places the game sends it a few times a second, and makes its sounds: shots, hits and explosions, Acornsoft
+Planetoid's, as [Planetoid Horizons](https://github.com/rob-smallshire/planetoid-horizons) has them. The sprite code reaches the host through
 [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host).
 
 Write a robot in the Panos editor ([docs/robots.md](docs/robots.md) says how), put it in the game's `robots`

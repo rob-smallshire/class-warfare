@@ -26,6 +26,7 @@ BASE = 0x8000
 CALL_INIT, CALL_TANK, CALL_FORGET, CALL_CHECKSUM, CALL_TARGETS, CALL_FIELD = (BASE + 3 * i for i in range(6))
 CALL_RATE, CALL_FIRE, CALL_AREA, CALL_SCORES, CALL_CLOCK = BASE + 21, BASE + 24, BASE + 27, BASE + 30, BASE + 33
 CALL_PICTURE = BASE + 36
+CALL_SOUND = BASE + 39
 BLOCK = 0x0600
 STUB = 0x0700
 FIELD_CYCLES = 40000
@@ -102,6 +103,9 @@ class Host:
             self.memory.main[0x9F00 + y] = address >> 8
         self.memory.main[0x70] = BLOCK & 0xFF
         self.memory.main[0x71] = BLOCK >> 8
+        self.memory.main[0xFFF1] = 0x60         # OSWORD and OSBYTE: RTS, each call recorded in os_calls
+        self.memory.main[0xFFF4] = 0x60
+        self.os_calls = []
         self.next_field = 0
 
     def call(self, address, parameters=()):
@@ -112,6 +116,10 @@ class Host:
         self.mpu.sp = 0xFF
         start = self.mpu.processorCycles
         while self.mpu.pc != STUB + 3:
+            if self.mpu.pc in (0xFFF1, 0xFFF4):
+                block = self.mpu.x | self.mpu.y << 8
+                self.os_calls.append(("OSWORD" if self.mpu.pc == 0xFFF1 else "OSBYTE", self.mpu.a,
+                                      bytes(self.memory.main[block:block + 14]) if self.mpu.pc == 0xFFF1 else None))
             self.mpu.step()
         return self.mpu.processorCycles - start
 
@@ -377,6 +385,36 @@ def main():
         for call in calls:
             host.call(CALL_PICTURE, call)
         return len(calls)
+
+    # Sounds: Planetoid's voices by OSWORD 7, each a channel word, flushed and synchronised, and three words; a
+    # weightier sound held against lighter ones for its fields
+    def sounds_played(sound):
+        host.os_calls.clear()
+        host.call(CALL_SOUND, [sound])
+        return [bytes(block[:8]) for name, a, block in host.os_calls if name == "OSWORD" and a == 7]
+
+    def word(n):
+        return bytes([n & 0xFF, (n >> 8) & 0xFF])
+
+    voices = {0: [(0x11, 1, 1, 255, 255), (0x10, 1, -10, 7, 2)], 1: [(0x11, 1, 1, 180, 255), (0x10, 1, -15, 7, 17)],
+              2: [(0x11, 1, 1, 130, 255), (0x10, 1, -15, 7, 40)]}
+    for sound in (0, 1, 2):
+        for _ in range(100):
+            host.field()
+        expected = [bytes([chan, sync]) + word(amp if amp >= 0 else amp & 0xFFFF)
+                    + word(pitch if pitch < 128 else pitch - 256) + word(duration if duration < 128 else duration - 256)
+                    for chan, sync, amp, pitch, duration in voices[sound]]
+        check(sounds_played(sound) == expected, f"sound {sound}: Planetoid's voices, as Planetoid plays them")
+    check(sounds_played(0) == [] and sounds_played(1) == [], "a shot or a hit doesn't cut an explosion short")
+    check(len(sounds_played(2)) == 2, "but another explosion does")
+    for _ in range(91):
+        host.field()
+    check(len(sounds_played(0)) == 2, "and once the explosion's hold is over, a shot plays")
+    check(sounds_played(3) == [], "a sound out of range plays nothing")
+    host.os_calls.clear()
+    host.call(CALL_INIT)
+    check([(name, a) for name, a, block in host.os_calls] == [("OSWORD", 8)] and host.os_calls[0][2][:2] == bytes([1, 4]),
+          "init defines Planetoid's envelope 1")
 
     main_before = bytes(host.memory.main[0x3000:0x8000])
     count = put_picture(operations)

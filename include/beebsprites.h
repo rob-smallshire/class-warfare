@@ -139,6 +139,13 @@ int bs_picture(const unsigned char *operations, unsigned length);
 /* The same in pieces, split anywhere: MORE 0 for the first, 1 for each after it */
 int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 
+/* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a tank destroyed), Acornsoft Planetoid's.
+ * One that would cut a weightier one short, still playing, is not played. 0, or a negative code. */
+#define BS_SOUND_SHOT 0
+#define BS_SOUND_HIT 1
+#define BS_SOUND_BOOM 2
+int bs_sound(int sound);
+
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);
 

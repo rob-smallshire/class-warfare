@@ -191,11 +191,13 @@ ORG &8000
     JMP scores              \ +30
     JMP clock               \ +33
     JMP put_picture         \ +36
-    EQUW line_lo, line_hi   \ +39
-    EQUB SPRITES            \ +43
+    JMP sound               \ +39
+    EQUW line_lo, line_hi   \ +42
+    EQUB SPRITES            \ +46
 
 \ init: the timer, the tanks' colours, and forget.
 .init
+    JSR sound_init
     LDA #0
     STA hud_on
     LDX #5
@@ -869,6 +871,12 @@ ORG &8000
     BNE field_counted
     INC fields + 1
 .field_counted
+    LDA snd_hold            \ the sound playing, held against lesser ones a while
+    BEQ field_unheld
+    DEC snd_hold
+    BNE field_unheld
+    STA snd_level           \ 0: none held
+.field_unheld
     LDA hud_on
     BEQ field_clocked
     JSR clock_field
@@ -3027,6 +3035,103 @@ hud_x = &84
     JMP picture_op
 .picture_done
     RTS
+
+\ Sounds: Acornsoft Planetoid's (as Planetoid Horizons has them: its docs/planetoid-sounds.md), played by OSWORD 7
+\ as Planetoid plays them, the channels flushed and the voices of a sound synchronised.
+\
+\ sound: +5 a sound: 0 a shot, 1 a hit, 2 a tank destroyed. Played unless a weightier one is still being held (the
+\ field counts each hold down), as the noise channel is shared: a shot doesn't cut an explosion short.
+.sound
+    PHP
+    CLI                         \ interrupts on: OSWORD comes with them off, and a full channel waits for them
+    JSR sound_play
+    PLP
+    RTS
+.sound_play
+    LDY #5
+    LDA (block), Y
+    CMP #SOUNDS
+    BCS sound_done
+    TAX
+    LDA snd_weight, X
+    CMP snd_level
+    BCC sound_done              \ something weightier is playing
+    PHP
+    SEI
+    STA snd_level
+    LDA snd_holds, X
+    STA snd_hold
+    PLP
+    LDA snd_first, X
+    TAX
+    LDA snd_sync, X
+    STA snd_n                   \ the voices to play after the first
+.sound_voice
+    LDA snd_chan, X             \ the channel, flushed
+    STA snd_blk
+    LDA snd_sync, X             \ synchronised with that many
+    STA snd_blk + 1
+    LDY #2
+    LDA snd_amp, X              \ amplitude or envelope, pitch, duration: each a word, sign-extended
+    JSR sound_param
+    LDA snd_pitch, X
+    JSR sound_param
+    LDA snd_dur, X
+    JSR sound_param
+    TXA
+    PHA
+    LDA #7
+    LDX #LO(snd_blk)
+    LDY #HI(snd_blk)
+    JSR OSWORD
+    PLA
+    TAX
+    INX
+    DEC snd_n
+    BPL sound_voice
+.sound_done
+    RTS
+
+.sound_param
+    STA snd_blk, Y
+    INY
+    ASL A
+    LDA #0
+    BCC sound_param_plus
+    LDA #&FF
+.sound_param_plus
+    STA snd_blk, Y
+    INY
+    RTS
+
+\ sound_init: Planetoid's envelope 1, which its sounds below use, by OSWORD 8; nothing held
+.sound_init
+    LDA #0
+    STA snd_hold
+    STA snd_level
+    LDA #8
+    LDX #LO(snd_envelope)
+    LDY #HI(snd_envelope)
+    JMP OSWORD
+
+SOUNDS = 3
+\ Each sound: its first voice, below; its weight; and the fields it is held against lighter ones
+.snd_first      EQUB 0, 2, 4            \ Planetoid's sounds 8 (an enemy shoots), 10 (one destroyed), 12 (the ship)
+.snd_weight     EQUB 1, 2, 3
+.snd_holds      EQUB 4, 25, 90
+\ Planetoid's voices 8 to 13 (its tables, 2ba0.asm &2C88-&2CEB): a tone, nearly silent, in envelope 1, falling,
+\ and with it noise at the tone's pitch (noise 7), which makes the sound
+.snd_sync       EQUB 1, 1, 1, 1, 1, 1
+.snd_chan       EQUB &11, &10, &11, &10, &11, &10
+.snd_amp        EQUB 1, -10 AND 255, 1, -15 AND 255, 1, -15 AND 255
+.snd_pitch      EQUB 255, 7, 180, 7, 130, 7
+.snd_dur        EQUB 255, 2, 255, 17, 255, 40
+\ Planetoid's envelope 1 (its loader's ENVELOPE 1): number, T, PI1-3, PN1-3, AA, AD, AS, AR, ALA, ALD
+.snd_envelope   EQUB 1, 4, -4 AND 255, -1 AND 255, -1 AND 255, 20, 20, 20, 1, 0, 0, 0, 1, 1
+.snd_blk        EQUB 0, 0, 0, 0, 0, 0, 0, 0
+.snd_n          EQUB 0
+.snd_hold       EQUB 0                  \ fields left of the hold
+.snd_level      EQUB 0                  \ the weight held, 0 for none
 
 .high_end
 ASSERT high_end <= &B000
