@@ -12,6 +12,7 @@
 # Without the sprites module (as in MicroPython on the host) the battle runs without drawing, and only the result is
 # printed. See docs/robots.md for how to write a robot.
 
+import os
 import sys
 
 import cwengine
@@ -325,6 +326,17 @@ class Screen:
         beeb.mode(self.mode)
 
 
+def robot_files(dirname):
+    # The robots' files in a directory, such as robots.tracker-py on Panos (whose types follow a -) or robots/tracker.py
+    # elsewhere; none if the directory can't be read, or this MicroPython's os has no listdir
+    suffix = "-py" if os.sep == "." else ".py"
+    try:
+        names = os.listdir(dirname)
+    except (AttributeError, OSError):
+        return []
+    return sorted(dirname + os.sep + name for name in names if name.endswith(suffix))
+
+
 def load(filename):
     """The Robot subclasses that a file defines."""
     source = open(filename).read()
@@ -371,6 +383,9 @@ def main(args):
             i += 1
     if not 2 <= len(classes) <= MAX_ROBOTS:
         print("classwar: name 2 to %d robots" % MAX_ROBOTS)
+        found = robot_files("robots")
+        if found:
+            print("such as:", " ".join(found))
         return
     loaded = centiseconds()
     game = Game(classes, arena, seed)
