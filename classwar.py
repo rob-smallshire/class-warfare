@@ -112,6 +112,23 @@ def logo_inks(palette):
     return 3, warfare, shadow
 
 
+def logo_pieces(logo):
+    """tools/make-logo.py's cells, LOGO, as VDU codes: for each role, in the order the file has them, (role, a
+    bytearray: GCOL 0 with the ink at [2] to be set, then each of its cells' character made and plotted at the
+    graphics cursor). Made once, as bytes: a list of the codes, made each round, may find no room in the heap."""
+    pieces = {}
+    order = []
+    for i in range(0, len(logo) - 10, 11):
+        role = logo[i]
+        if role not in pieces:
+            pieces[role] = bytearray([18, 0, 0])
+            order.append(role)
+        x, y = (32 + logo[i + 1]) * 32, 1023 - logo[i + 2] * 32
+        pieces[role] += bytes([23, LOGO_CODE]) + logo[i + 3:i + 11] + \
+            bytes([25, 4, x & 255, x >> 8, y & 255, y >> 8, LOGO_CODE])
+    return [(role, pieces[role]) for role in order]
+
+
 def colours(index):
     """Robot INDEX's design, ink and contrast"""
     return index // 3, 1 + index % 3, 0
@@ -618,7 +635,7 @@ class Screen:
         sprites.sound(self.sound)
         try:
             with open("logo-dat" if os.sep == "." else "art/logo.dat", "rb") as logo:
-                self.logo = logo.read()             # tools/make-logo.py's cells
+                self.logo = logo_pieces(logo.read())    # now, while the heap has room in one piece
         except OSError:
             self.logo = None
 
@@ -660,11 +677,14 @@ class Screen:
         """The title, and each robot's name, and its tank as it looks facing north, by where the host will draw its
         health (see the host's scores in host/sprites.asm): the host draws what changes; and the arena's name"""
         self.clear(32, 0, 39, 31)
-        out = []
+        # In pieces, a few hundred bytes each: after a few rounds the heap may have no larger piece free
         for design, icon in enumerate(ICONS):
+            out = []
             for i in range(4):
                 out += [23, ICON_CODE + design * 4 + i] + list(icon[i * 8:i * 8 + 8])
-        out += self.logo_vdu(arena.palette)
+            beeb.vdu(*out)
+        self.draw_logo(arena.palette)
+        out = []
         for index, name in enumerate(names):
             design, ink, contrast = colours(index)
             code = ICON_CODE + design * 4
@@ -676,28 +696,22 @@ class Screen:
             out += [31, 32 + (8 - len(words)) // 2, 27 + row] + [ord(ch) for ch in words]
         beeb.vdu(*out)
 
-    def logo_vdu(self, palette):
-        """The logo at the top of the panel, as VDU codes: tools/make-logo.py's cells, each as a character plotted
-        at the graphics cursor in its role's colour, the floor showing through; or the words, without them"""
+    def draw_logo(self, palette):
+        """The logo at the top of the panel: logo_pieces(), each in its role's colour, the floor showing through; or
+        the words, without them"""
         if not self.logo:
             out = [17, WALL_COLOUR]
             for row, words in ((1, " CLASS"), (2, "WARFARE")):
                 out += [31, 32, row] + [ord(ch) for ch in words]
-            return out
+            beeb.vdu(*out)
+            return
         inks = logo_inks(palette)
-        out, ink = [5], None
-        logo = self.logo
-        for i in range(0, len(logo) - 10, 11):
-            colour = inks[logo[i]]
-            if colour is None:
-                continue
-            if colour != ink:
-                ink = colour
-                out += [18, 0, ink]
-            x, y = (32 + logo[i + 1]) * 32, 1023 - logo[i + 2] * 32
-            out += [23, LOGO_CODE] + list(logo[i + 3:i + 11])
-            out += [25, 4, x & 255, x >> 8, y & 255, y >> 8, LOGO_CODE]
-        return out + [4] + CURSOR_OFF   # VDU 4 turns the text cursor back on
+        beeb.vdu(5)
+        for role, piece in self.logo:
+            if inks[role] is not None:
+                piece[2] = inks[role]
+                beeb.vdu(piece)
+        beeb.vdu(4, *CURSOR_OFF)        # VDU 4 turns the text cursor back on
 
     def choose(self, names, chosen, arenas, arena, message=None):
         """Robots chosen from NAMES with the keys, as indexes in the order taken, CHOSEN to start with, and an arena
@@ -1325,6 +1339,8 @@ def main(argv):
             arenas.append(Arena(filename))
         except ValueError as e:
             arenas.append(str(e))
+        gc.collect()            # each arena's garbage gone now, so the arenas lie together low in the heap,
+                                # not spread through it, splitting its free space for good
     names_of_arenas = [arena.name.lower() if isinstance(arena, Arena) else "" for arena in arenas]
     files_of_arenas = [robot_name(filename) for filename in arena_files(arenas_dirname)]
     if arena_name in files_of_arenas:
@@ -1347,6 +1363,7 @@ def main(argv):
         for filename in files:
             if filename not in loaded:
                 loaded[filename] = load(filename)
+                gc.collect()    # the compiler's garbage gone now: as the arenas'
             classes += loaded[filename]
         if most and len(classes) > most:
             raise ValueError("at most %d robots" % most)
