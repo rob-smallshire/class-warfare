@@ -6,7 +6,7 @@
 
 Uses panos-micropython's tools/panos-test.py (PANOS_MICROPYTHON_DIRPATH, ~/Code/panos-micropython by default) to make
 a hard disc with MicroPython, which must be built with the game's modules (make VARIANT=float
-USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-panos-classwar in its ports/panos), links it, and runs
+USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-panos-classwar in its ports/panos), linked on this machine, and runs
 
     micropy classwar-py [options] robots.NAME-py ...
 
@@ -83,9 +83,6 @@ def main():
     panos = panos_test.Panos(work_dirpath, arguments.speed)
     try:
         panos.start()
-        text, at_prompt, seconds = panos.run(panos_test.LINK_COMMAND, timeout=1800)
-        if not at_prompt or panos.result_code() != "16_0":
-            sys.exit(f"panos-battle: the link failed: {text.strip()}")
         command = " ".join(["micropy classwar-py", arguments.options, *names]).replace("  ", " ")
         print(f"panos-battle: {command}")
         start = panos.seconds()

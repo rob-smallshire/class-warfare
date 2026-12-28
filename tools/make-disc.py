@@ -12,8 +12,8 @@ robots in robots. MicroPython must be built first, in panos-micropython's ports/
     make VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules \
         BUILD=build-panos-classwar
 
-with the same PANOS_PCC, as the link uses that compiler's library. It is linked on emulated Panos, which takes a few
-minutes. The disc goes to build/disc/classwar.dat and classwar.dsc.
+with the same PANOS_PCC, as the link uses that compiler's library: PCC 0.6.0 or later, whose panos-pcc --link links it
+on this machine, in under a second. The disc goes to build/disc/classwar.dat and classwar.dsc.
 """
 
 import argparse
