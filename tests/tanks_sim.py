@@ -438,7 +438,8 @@ def main():
     fields(10)
     check(noise(chip) == expected_noise(script("fx_shot")), "and on again, it plays")
 
-    # Engines: tank 0 driving gets a channel at its pitch, and chugs; stopped, it fades, and the channel is freed
+    # Engines: tank 0 driving gets a channel at its pitch, and chugs; arrived, with no target since (the 32016 slow),
+    # it runs on; stopped by a target where it is, it fades, and the channel is freed
     host.targets([(0, 40, 40, 0, 0, 1, 0)])
     fields(4)
     chip.clear()
@@ -448,7 +449,14 @@ def main():
     check(chip[:2] == [0x80 | period & 15, period >> 4], f"a moving tank's engine: its pitch on channel 0: {[hex(b) for b in chip[:12]]}")
     volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
     check(len(set(volumes)) >= 2 and min(volumes) == 8, f"and its volume, chugging: {volumes[:8]}")
+    fields(80)                                              # there, with no target since: a stall
     chip.clear()
+    fields(40)
+    volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
+    check(volumes and min(volumes) == 8 and 15 not in volumes,
+          f"arrived, and no target since: the engine runs on: {volumes[:8]}")
+    chip.clear()
+    host.targets([(0, 140, 40, 0, 0, 10, 0)], tick=True)    # a target where it is: stopped
     fields(80)
     volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
     fading = volumes[:volumes.index(15)] if 15 in volumes else volumes
@@ -457,14 +465,15 @@ def main():
     # Engines for the three tanks that moved most recently
     host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(4)])
     fields(30)
-    host.targets([(0, 40, 140, 0, 0, 6, 0)], tick=True)     # tank 0 moves a little, and stops
+    host.targets([(0, 40, 140, 0, 0, 6, 0)], tick=True)     # tank 0 moves a little
     fields(4)
     for t in (1, 2):
         host.targets([(t, 40 + 40 * t, 200, 0, 0, 60, 0)], tick=True)
         fields(2)
     engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
     check(sorted(engines) == [0, 1, 2], f"three tanks moving: an engine each: {engines}")
-    fields(10)
+    host.targets([(0, 40, 140, 0, 0, 2, 0)], tick=True)     # and stops
+    fields(20)
     host.targets([(3, 160, 200, 0, 0, 60, 0)], tick=True)
     fields(4)
     engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
@@ -473,10 +482,23 @@ def main():
     fields(4)
     engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
     check(sorted(engines) == [1, 2, 3], f"with three moving, tank 0 moving again waits: the engines not swapped: {engines}")
+    host.targets([(0, 40, 200, 0, 0, 2, 0)], tick=True)
     fields(60)
     chip.clear()
     host.call(CALL_SOUND, [3])
     check(set(chip) == {0xFF, 0x9F, 0xBF, 0xDF}, "quiet silences the chip")
+    fields(20)
+    check(set(chip) == {0xFF, 0x9F, 0xBF, 0xDF}, f"and they stay silent, though their last targets moved them: {[hex(b) for b in chip]}")
+    host.targets([(1, 80, 200, 0, 0, 2, 1 << 6)], tick=True)
+    host.targets([(2, 120, 200, 0, 0, 2, 0)], tick=True)
+    host.targets([(2, 140, 200, 0, 0, 10, 0)], tick=True)
+    fields(4)
+    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
+    check(engines == [2, 255, 255], f"moving again, an engine; hidden, none: {engines}")
+    host.targets([(2, 140, 200, 0, 0, 2, 1 << 6)], tick=True)
+    fields(40)
+    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
+    check(engines == [255, 255, 255], f"and a moving tank hidden (destroyed) loses its engine: {engines}")
 
     main_before = bytes(host.memory.main[0x3000:0x8000])
     count = put_picture(operations)

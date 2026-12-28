@@ -358,6 +358,10 @@ ORG &8000
     STA shown, X
     STA steps, X
     STA fly, X
+    CPX #SPRITES
+    BCS targets_hidden
+    STA eng_moving, X           \ nor has a hidden tank an engine
+.targets_hidden
     PLP
     JMP targets_next
 .targets_show
@@ -490,6 +494,8 @@ ORG &8000
     JSR targets_set
     CPX #SPRITES
     BCS targets_jumped
+    LDA #0                      \ a jump isn't driving: no engine
+    STA eng_moving, X
     JSR arrive_angles
 .targets_jumped
     LDA #0
@@ -3139,6 +3145,14 @@ SOUND_ON = 5
 .sounds_off
     PHP
     SEI
+    LDX #SPRITES - 1            \ no tank moving, nor moved, until a target says so
+.sounds_off_still
+    LDA #0
+    STA eng_moving, X
+    LDA #&FF
+    STA eng_age, X
+    DEX
+    BPL sounds_off_still
     LDA #0
     STA fx_weight
     LDA #&FF
@@ -3150,12 +3164,6 @@ SOUND_ON = 5
 
 \ sound_init: nothing playing, no tank moving
 .sound_init
-    LDX #SPRITES - 1
-    LDA #&FF
-.sound_init_ages
-    STA eng_age, X
-    DEX
-    BPL sound_init_ages
     JMP sounds_off
 
 \ The effects: each a script, a byte a step: the noise's control in the high 4 bits (4, 5, 6: white noise, high,
@@ -3183,8 +3191,11 @@ ENGINE_LINGER = 6                       \ steps (2 fields each) an engine sounds
 ENGINE_LOUD = 8                         \ the attenuation of an engine at its loudest (0 loudest, 15 off)
 ENGINES = 3
 
-\ engine_field: each field, with interrupts off, and its work each other field. A tank moves while it has steps to take and a step in place or in
-\ its hull's angle (its turret alone doesn't move it), as targets notes in eng_moving.
+\ engine_field: each field, with interrupts off, and its work each other field. A tank's engine runs while its latest
+\ target moved it, in place or in its hull's angle (its turret alone doesn't move it), as targets notes in eng_moving:
+\ not only while it glides there, but on after it arrives, until a target says it stopped. Every tank has a target
+\ each tick, so the engines run on while the 32016 is slow to send the next (collecting its garbage, say), and the
+\ pause is less noticed.
 .engine_field
     LDA fields                  \ every other field: the chug's step
     LSR A
@@ -3193,8 +3204,6 @@ ENGINES = 3
 .engine_step
     LDX #SPRITES - 1
 .engine_age
-    LDA steps, X                \ steps only once placed, and then until it gets there
-    BEQ engine_still
     LDA eng_moving, X           \ as targets found it
     BEQ engine_still
     LDA eng_age, X
