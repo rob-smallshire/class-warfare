@@ -57,7 +57,7 @@ and, to try battles without the screen, the same for the host:
 Then a battle in emulation, with pictures at 300 and 600 emulated seconds:
 
     VARIANT=classwar uv run --project ~/Code/panos-micropython python tools/panos-battle.py \
-        --at 300 --at 600 --options "+a maze" robots/tracker.py robots/sniper.py
+        --at 300 --at 600 --options "+a citadel" robots/tracker.py robots/sniper.py
 
 To play in an emulator, make a SCSI hard disc, build/disc/classwar.dat and classwar.dsc, with Panos and the game
 in a directory ClassWar:
@@ -79,9 +79,16 @@ the first time takes a few seconds too, as MicroPython compiles it; after that i
 ## Arenas
 
 An arena is a text file in `arenas`, which can be edited in the Panos editor: notes; `name` and the words shown under
-the scores; `palette` and its four colours (VDU 19's 0 to 7, black first: the tanks take the other three); and 32 rows
-of 32 cells, each 8 pixels square, `#` a wall, `.` open, and `1` to `6` where the robots start, in pairs a half
-turn apart (`1` and `2`, `3` and `4`, `5` and `6`) so that starting is fair. The cells round the edge are walls.
+the scores; `palette` and its four colours (VDU 19's 0 to 7, the floor's first: the tanks take the other three); and
+32 rows of 32 cells, each 8 pixels square, `#` a wall, `.` open, and `1` to `6` where the robots start. A round uses
+the first starts, as many as it has robots, and gives them out at random. Some arenas are fair, their starts in pairs
+a half turn apart (`1` and `2`, `3` and `4`, `5` and `6`); the newer four are not, their first starts the privileged
+ones, inside the walls or already processed, and the luck of the draw decides who is born there. The cells round the
+edge are walls.
+
+The eight: Eastern Bloc, Walled Garden, The Works, Lunar Plain; The Gauntlet, a queue snaking down to the processing
+hall; The Citadel, the Ministry's headquarters by night, walls within walls; Panopticon, a watchtower over a yard and
+the wings off it; and Members Only, a golf club, the members in their grounds and everyone else on the course.
 
 Its picture, NAME.art beside it, is what the screen shows: any picture at all, painted or drawn, as long as its
 walls are about where the cells are. A tank stops at a wall cell, wherever the picture puts its edge, so a tree's
@@ -92,7 +99,8 @@ picture into the screen before the round, and the tanks are drawn over it and ke
     uv run --with pillow python tools/make-arena.py convert arenas/garden.arn \
         --preview build/garden-check.png                                            make arenas/garden.art from it
 
-`draw` paints a picture from the walls in a theme (bloc, garden, moon or works). `convert` turns any picture, at any size,
+`draw` paints a picture from the walls in a theme (bloc, garden, moon, works, gauntlet, citadel, panopticon or
+members). `convert` turns any picture, at any size,
 drawn square as the screen shows it, into the arena's colours; its preview outlines the wall cells and marks the
 starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
 

@@ -5,7 +5,7 @@
 #     micropy classwar-mpy                                 choose robots from the directory robots beside the game
 #     micropy classwar-mpy mine                            choose robots from the directory mine
 #     micropy classwar-mpy robots.spinner-py tracker-py    these robots, one each time a file is named; one will do
-#     micropy classwar-mpy +a maze +s 7 ...                in the arena maze (arenas.maze-arn), the first round with
+#     micropy classwar-mpy +a citadel +s 7 ...             in the arena citadel (arenas.citadel-arn), the first round with
 #                                                          the random seed 7; choosing, LEFT and RIGHT change it
 #     micropy classwar-mpy +m 2:30 ...                     rounds of at most 2 minutes 30 seconds (or +m 2: 2 minutes)
 #     micropy classwar-mpy +t 100 +T ...                   at most 100 ticks, timing the game's parts
@@ -55,8 +55,8 @@ POINTS_LAST = 50
 MINISTRY_WARNING = 1
 MINISTRY_BOMBING = 2
 
-# Arenas are files, in the directory arenas beside the game: see Arena, and arenas/pillars.arn.
-DEFAULT_ARENA = "pillars"
+# Arenas are files, in the directory arenas beside the game: see Arena, and arenas/bloc.arn.
+DEFAULT_ARENA = "bloc"
 
 # The screen's colours: black, and three for the robots, the walls' rims in the third. Robot n has colour
 # 1 + n % 3 and design n // 3 (the designs are in tools/tank-shapes.py); every tank's contrast, the ring round its
@@ -158,11 +158,13 @@ GRID = "#. 123456"               # the characters of an arena's rows
 
 
 class Arena:
-    """An arena, from its file, such as arenas.pillars-arn on Panos or arenas/pillars.arn elsewhere: lines of notes;
-    'name' and words, for the scores' side; 'palette' and the four colours it uses (0 to 7, as VDU 19), black first;
-    and 32 rows of 32 cells, # a wall, . or a space open, 1 to 6 where robots start, their middles at the cell's
-    middle, in pairs a half turn apart, 1 and 2, 3 and 4, 5 and 6. The cells round the edge must be walls. Its
-    picture, if it has one, is the file of the same name with type art: see tools/make-arena.py."""
+    """An arena, from its file, such as arenas.bloc-arn on Panos or arenas/bloc.arn elsewhere: lines of notes;
+    'name' and words, for the scores' side; 'palette' and the four colours it uses (0 to 7, as VDU 19), the floor's
+    first; and 32 rows of 32 cells, # a wall, . or a space open, 1 to 6 where robots start, their middles at the
+    cell's middle. A round uses the first starts, as many as it has robots, one more if that is odd, and gives them
+    out at random: in pairs a half turn apart (1 and 2, 3 and 4, 5 and 6) starting is fair; or an arena can be unfair,
+    its first starts the best placed. The cells round the edge must be walls. Its picture, if it has one, is the file
+    of the same name with type art: see tools/make-arena.py."""
 
     def __init__(self, filename):
         self.filename = filename
@@ -619,13 +621,16 @@ def robot_name(filename):
 
 
 def name_lines(words, width):
-    """WORDS in lines of at most WIDTH characters"""
+    """WORDS in lines of at most WIDTH characters, a longer word broken with a hyphen"""
     lines = []
     for word in words.split():
         if lines and len(lines[-1]) + 1 + len(word) <= width:
             lines[-1] += " " + word
-        else:
-            lines.append(word[:width])
+            continue
+        while len(word) > width:
+            lines.append(word[:width - 1] + "-")
+            word = word[width - 1:]
+        lines.append(word)
     return lines
 
 

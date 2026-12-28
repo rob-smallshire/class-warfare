@@ -2,7 +2,7 @@
 """Run a battle on emulated Panos, with pictures of the screen as it goes.
 
     VARIANT=classwar uv run --project ~/Code/panos-micropython python tools/panos-battle.py \
-        [--at 20 --at 60] [--every 10] [--options "+a maze +s 7"] robots/tracker.py robots/sniper.py ...
+        [--at 20 --at 60] [--every 10] [--options "+a citadel +s 7"] robots/tracker.py robots/sniper.py ...
 
 Uses panos-micropython's tools/panos-test.py (PANOS_MICROPYTHON_DIRPATH, ~/Code/panos-micropython by default) to make
 a hard disc with MicroPython, which must be built with the game's modules (make VARIANT=float
@@ -52,7 +52,7 @@ def save(panos, png_filepath):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("robots", nargs="+", type=Path)
-    parser.add_argument("--options", default="", help="the game's options, such as \"-a maze -s 7\"")
+    parser.add_argument("--options", default="", help="the game's options, such as \"-a citadel -s 7\"")
     parser.add_argument("--at", type=float, action="append", default=[], help="emulated seconds to take a picture at")
     parser.add_argument("--every", type=float, help="also a picture every so many emulated seconds, from the first --at")
     parser.add_argument("--out", type=Path, default=GAME_DIRPATH / "build" / "shots")
