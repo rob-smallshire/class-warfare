@@ -24,7 +24,7 @@ spec.loader.exec_module(shapes)
 
 BASE = 0x8000
 CALL_INIT, CALL_TANK, CALL_FORGET, CALL_CHECKSUM, CALL_TARGETS, CALL_FIELD = (BASE + 3 * i for i in range(6))
-CALL_RATE, CALL_FIRE, CALL_AREA, CALL_SCORES = BASE + 21, BASE + 24, BASE + 27, BASE + 30
+CALL_RATE, CALL_FIRE, CALL_AREA, CALL_SCORES, CALL_CLOCK = BASE + 21, BASE + 24, BASE + 27, BASE + 30, BASE + 33
 BLOCK = 0x0600
 STUB = 0x0700
 FIELD_CYCLES = 40000
@@ -240,15 +240,15 @@ def main():
     wrong = sum(a != b for a, b in zip(got, background))
     check(wrong == 0, f"everything hidden: the screen as it was ({wrong} bytes differ)")
 
-    # The scores: health bars, an x for a tank that is out, and the clock, counted on by each tick, in a made-up
-    # font in place of the MOS's at &C000
+    # The scores: health bars, an x for a tank that is out, and the clock, MMmSSs, counted down by the fields, 50 a
+    # second, and drawn at each tick, in a made-up font in place of the MOS's at &C000
     font = bytes((c * 37 + r * 11) & 0xFF for c in range(96) for r in range(8))
     host.memory.main[0xC000:0xC000 + len(font)] = font
 
     def line_address(y):
         return 0x3000 + (y >> 3) * 640 + (y & 7)
 
-    def hud_expected(screen, health, tick):
+    def hud_expected(screen, health, seconds):
         for t, h in enumerate(health):
             ink = COLOUR_BYTES[1 + t % 3]
             pixels = (h * 48 + 99) // 100
@@ -258,7 +258,7 @@ def main():
                     screen[line_address(y) + 34 * 16 + 8 * b - 0x3000] = (0, 0x88, 0xCC, 0xEE, 0xFF)[k] & ink
             if h == 0:
                 put_char(screen, 39, 4 + 4 * t, ord("x"), ink)
-        for i, ch in enumerate("%6d" % tick):
+        for i, ch in enumerate("%2dm%02ds" % divmod(seconds, 60)):
             put_char(screen, 33 + i, 30, ord(ch), 0xFF)
 
     def put_char(screen, column, row, code, colour):
@@ -274,19 +274,40 @@ def main():
         wrong = sum(a != b for a, b in zip(host.memory.shadow, expected))
         check(wrong == 0, f"{what}: the scores as drawn by the model ({wrong} bytes differ)")
 
+    def clock(seconds):
+        return host.call(CALL_CLOCK, [int("%d" % (seconds // 60), 16), int("%d" % (seconds % 60), 16)])
+
+    def fields(n):
+        for i in range(n):
+            host.field()
+
     health = [100, 73, 50, 1, 0, 100]
-    host.call(CALL_SCORES, [1234 & 0xFF, 1234 >> 8, 6] + health)
-    hud_as_expected(health, 1234, "scores")
-    for tick in range(1, 4):
-        send(True, 1, 0x40)
-        hud_as_expected(health, 1234 + tick, f"tick {tick}")
-    health[1] = 0
-    cycles = host.call(CALL_SCORES, [1237 & 0xFF, 1237 >> 8, 6] + health)
-    hud_as_expected(health, 1237, "a tank out")
-    print(f"     scores with a bar and an x to draw: {cycles} cycles")
-    host.call(CALL_SCORES, [0x0F, 0x27, 6] + health)       # 9999, then on to 10000: the digits widen
+    host.call(CALL_SCORES, [6] + health)
+    clock(3 * 60)
+    hud_as_expected(health, 180, "scores and a clock")
+    fields(49)
     send(True, 1, 0x40)
-    hud_as_expected(health, 10000, "the clock to 10000")
+    hud_as_expected(health, 180, "49 fields on: the clock as it was")
+    fields(1)
+    send(True, 1, 0x40)
+    hud_as_expected(health, 179, "50 fields on: a second less")
+    fields(50 * 59)
+    hud_as_expected(health, 179, "a minute on, with no tick: the clock as drawn")
+    send(True, 1, 0x40)
+    hud_as_expected(health, 120, "then a tick: the clock drawn as it is, past the minute")
+    health[1] = 0
+    cycles = host.call(CALL_SCORES, [6] + health)
+    hud_as_expected(health, 120, "a tank out")
+    print(f"     scores with a bar and an x to draw: {cycles} cycles")
+    clock(99 * 60 + 59)
+    hud_as_expected(health, 99 * 60 + 59, "99m59s")
+    clock(2)
+    fields(50 * 5)
+    send(True, 1, 0x40)
+    hud_as_expected(health, 0, "the clock run out: 0m00s")
+    host.call(CALL_CLOCK, [0xFF, 0xFF])
+    clock_running = host.memory.main[host.labels["hud_on"]]
+    check(clock_running == 0, "the clock stopped")
     print(f"{'FAIL' if failures else 'ok'}: {failures} failures")
     return 1 if failures else 0
 

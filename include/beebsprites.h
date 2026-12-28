@@ -115,9 +115,14 @@ int bs_area(int left, int top, int right, int bottom);
 
 /* The scores, drawn by the host at the right of the screen and kept there: each tank's health, 0 to 100, as a bar
  * 48 pixels long in its ink in text row 5 + 4 * tank, columns 34 to 39, with an x in column 39 of the row above once
- * it is 0; and the tick, in row 30, columns 33 to 38, which the host counts on by one at each bs_target call with
- * BS_TICK. Only what changed is drawn. 0, or a negative code. */
-int bs_scores(unsigned tick, const int *health, int count);
+ * it is 0. Only what changed is drawn. 0, or a negative code. */
+int bs_scores(const int *health, int count);
+
+/* The clock, in row 30, columns 33 to 38, as MMmSSs: set to SECONDS, 0 to BS_CLOCK_MAX, and drawn, then counted
+ * down by the host's fields, 50 a second, to 0m00s, and drawn as it changes at each bs_target call with BS_TICK.
+ * SECONDS negative: the clock stopped, as it is. 0, or a negative code. */
+#define BS_CLOCK_MAX (99 * 60 + 59)
+int bs_clock(int seconds);
 
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);

@@ -3,6 +3,7 @@
 #
 #     micropy classwar-py spinner-py tracker-py ...       a robot from each file, one each time it is named
 #     micropy classwar-py +a maze +s 7 tracker-py ...      in the arena "maze", with the random seed 7
+#     micropy classwar-py +m 2:30 ...                      shown for at most 2 minutes 30 seconds (or +m 2: 2 minutes)
 #     micropy classwar-py +t 100 +T ...                    at most 100 ticks, timing the game's parts
 #
 # Panos takes words starting with - as options of its own, so on Panos the game's options start with +; on
@@ -27,6 +28,7 @@ except ImportError:
 CELL = 8                        # pixels a side of a wall cell
 COLS = ROWS = 32                # the arena: 256 pixels square, at the screen's left, the scores to its right
 TICKS = 3000                    # the longest battle
+SECONDS = 180                   # and the longest shown, which the clock counts down
 MAX_ROBOTS = 6                  # three colours, two designs
 
 # Each arena: its starts, in pixels, in pairs a half turn apart, so that 2, 4 or 6 robots start fairly; and its
@@ -182,9 +184,9 @@ class Game:
         if robot._fire:
             cwengine.fire(body.index)
 
-    def play(self, ticks, timing):
+    def play(self, ticks, timing, seconds=SECONDS):
         if self.screen:
-            self.screen.start()
+            self.screen.start(seconds)
         self.times = [0, 0, 0]      # centiseconds thinking, moving, and showing, when timing
         self.ticks = []
         state = cwengine.state
@@ -200,8 +202,8 @@ class Game:
             cwengine.step()
             t2 = centiseconds() if timing else 0
             self.tick += 1
-            if self.screen:
-                cwengine.show()             # and the host shows the tick, and health as it changes
+            if self.screen and not cwengine.show():     # the host shows the tick, and health as it changes
+                break                                   # the time up
             if timing:
                 t3 = centiseconds()
                 self.times[0] += t1 - t0
@@ -227,7 +229,7 @@ class Screen:
         self.mode = None
         self.status = None
 
-    def start(self):
+    def start(self, seconds):
         self.mode = beeb.mode()
         beeb.mode(129)
         out = [23, 1, 0, 0, 0, 0, 0, 0, 0, 0]                 # no cursor
@@ -241,7 +243,7 @@ class Screen:
             sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         sprites.start()
-        cwengine.display(True)
+        cwengine.display(True, seconds)
 
     def draw_arena(self):
         # As in Don't Dither!: each wall cell is a character, drawn with a rim along each side that has no wall
@@ -340,6 +342,7 @@ def main(args):
     arena = "pillars"
     seed = 1
     ticks = TICKS
+    seconds = SECONDS
     timing = False
     classes = []
     i = 0
@@ -352,6 +355,10 @@ def main(args):
             i += 2
         elif args[i] == "-s":
             seed = int(args[i + 1])
+            i += 2
+        elif args[i] == "-m":
+            parts = args[i + 1].split(":")
+            seconds = int(parts[0]) * 60 + (int(parts[1]) if len(parts) > 1 else 0)
             i += 2
         elif args[i] == "-t":
             ticks = int(args[i + 1])
@@ -368,7 +375,7 @@ def main(args):
     loaded = centiseconds()
     game = Game(classes, arena, seed)
     begun = centiseconds()
-    ranked = game.play(ticks, timing)
+    ranked = game.play(ticks, timing, seconds)
     ended = centiseconds()
     print("%s, seed %d: %d ticks" % (arena, seed, game.tick))
     if timing:

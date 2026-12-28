@@ -61,5 +61,6 @@ the same game from its source, takes more than a minute longer, compiling it.
 
 The game moves in ticks; at each, one robot thinks, in an order shuffled each round, and then every robot moves by
 its standing orders and every bullet flies. A hit costs 10 of a robot's 100 health; the last robot left wins, or
-after 3000 ticks the healthiest. The random seed (`+s`) decides the order of turns and where each robot starts, so
-the same robots, arena and seed give the same battle, on Panos and on the host alike.
+after 3000 ticks (`+t`), or when the clock at the bottom right runs out (3 minutes, or `+m 2:30`), the healthiest.
+The random seed (`+s`) decides the order of turns and where each robot starts, so the same robots, arena and seed give
+the same battle, on Panos and on the host alike, as far as both go: the clock is real time, and the host has none.

@@ -189,8 +189,9 @@ ORG &8000
     JMP fire                \ +24
     JMP area                \ +27
     JMP scores              \ +30
-    EQUW line_lo, line_hi   \ +33
-    EQUB SPRITES            \ +37
+    JMP clock               \ +33
+    EQUW line_lo, line_hi   \ +36
+    EQUB SPRITES            \ +40
 
 \ init: the timer, the tanks' colours, and forget.
 .init
@@ -642,9 +643,9 @@ ORG &8000
 
 \ measure_tick: the fields since the last tick, into last_interval and the prediction.
 .measure_tick
-    LDA hud_on              \ the clock on, by a tick
+    LDA hud_on              \ the clock, if it changed
     BEQ measure_tick_timed
-    JSR hud_tick
+    JSR hud_clock
 .measure_tick_timed
     PHP
     SEI
@@ -867,6 +868,10 @@ ORG &8000
     BNE field_counted
     INC fields + 1
 .field_counted
+    LDA hud_on
+    BEQ field_clocked
+    JSR clock_field
+.field_clocked
     INC owed                \ a step for each field, drawn or not
     INC since_frame
     LDA since_frame
@@ -2069,9 +2074,12 @@ ASSERT code_end <= TILES
 .busy               SKIP 1
 .ticks_seen         SKIP 1
 .last_tick          SKIP 2
-.hud_on             SKIP 1          \ the scores are shown: scores has been called
-.hud_bcd            SKIP 3          \ the tick, 6 decimal digits, the lowest two in the first byte
-.hud_digits         SKIP 6          \ each digit as drawn, most significant first: its character, or 0 if none
+.hud_on             SKIP 1          \ the clock runs: clock has been called
+.hud_minutes        SKIP 1          \ the clock, in decimal
+.hud_seconds        SKIP 1
+.hud_sub            SKIP 1          \ fields to the next second
+.hud_wanted         SKIP 6          \ the clock's characters, MMmSSs
+.hud_digits         SKIP 6          \ and as drawn, or 0 if none
 .hud_health         SKIP SPRITES    \ each tank's health as drawn, or &FF if none
 .hud_count          SKIP 1          \ scores: the number of tanks
 .status_start                       \ in the order status sends them
@@ -2634,8 +2642,10 @@ ORG &A000
     RTS
 
 \ The scores, at the right of the screen: a health bar for each tank in text row 5 + 4 * tank, columns 34 to 39, in
-\ its ink, with an x in column 39 of the row above, after its name, once it is out; and the tick, in row 30, columns
-\ 33 to 38. The 32016 draws the rest, the names and the title, once. Only what changed is drawn.
+\ its ink, with an x in column 39 of the row above, after its name, once it is out; and the time left, in row 30,
+\ columns 33 to 38, as MMmSSs, counted down by the field and drawn at each tick (the clock goes on counting while
+\ ticks are late, and is drawn right when the next comes). The 32016 draws the rest, the names and the title, once.
+\ Only what changed is drawn.
 \
 \ These run in calls, with the zero page from &78 to &80 and &83 and &84: measure_tick, for the clock, runs in the
 \ middle of targets, which keeps count and flags, &81 and &82, and sets the rest afresh after.
@@ -2649,42 +2659,9 @@ hud_line = &80              \ the screen line of the text row
 hud_tmp = &83
 hud_x = &84
 
-\ scores: +5 and +6 the tick, +7 the number of tanks, then each one's health, 0 to 100, 0 for out.
+\ scores: +5 the number of tanks, then each one's health, 0 to 100, 0 for out.
 .scores
-    LDA #1
-    STA hud_on
     LDY #5
-    LDA (block), Y
-    STA hud_glyph
-    INY
-    LDA (block), Y
-    STA hud_glyph + 1
-    PHP                     \ the tick into decimal: decimal mode, with no interrupt to meet it
-    SEI
-    SED
-    LDA #0
-    STA hud_bcd
-    STA hud_bcd + 1
-    STA hud_bcd + 2
-    LDX #16
-.scores_bcd
-    ASL hud_glyph
-    ROL hud_glyph + 1
-    LDA hud_bcd
-    ADC hud_bcd
-    STA hud_bcd
-    LDA hud_bcd + 1
-    ADC hud_bcd + 1
-    STA hud_bcd + 1
-    LDA hud_bcd + 2
-    ADC hud_bcd + 2
-    STA hud_bcd + 2
-    DEX
-    BNE scores_bcd
-    CLD
-    PLP
-    JSR hud_clock
-    LDY #7
     LDA (block), Y
     STA hud_tmp
     LDX #0
@@ -2695,7 +2672,7 @@ hud_x = &84
     BCS scores_done
     TXA
     CLC
-    ADC #8
+    ADC #6
     TAY
     LDA (block), Y
     CMP hud_health, X
@@ -2714,66 +2691,99 @@ hud_x = &84
 .scores_done
     RTS
 
-\ hud_tick: the clock on by a tick.
-.hud_tick
+\ clock: +5 the minutes, +6 the seconds, each in decimal, 0 to &99 and &59: the clock, which the field counts down to
+\ 0m00s, a second each 50 fields, and draws now. Minutes &FF: the clock stopped, as it is.
+.clock
+    LDY #5
+    LDA (block), Y
+    CMP #&FF
+    BEQ clock_stop
     PHP
     SEI
-    SED
-    CLC
-    LDA hud_bcd
-    ADC #1
-    STA hud_bcd
-    LDA hud_bcd + 1
-    ADC #0
-    STA hud_bcd + 1
-    LDA hud_bcd + 2
-    ADC #0
-    STA hud_bcd + 2
-    CLD
+    STA hud_minutes
+    INY
+    LDA (block), Y
+    STA hud_seconds
+    LDA #50
+    STA hud_sub
+    LDA #1
+    STA hud_on
     PLP
-    \ and on into hud_clock
+    JMP hud_clock
+.clock_stop
+    LDA #0
+    STA hud_on
+    RTS
 
-\ hud_clock: the clock's digits that changed, blank before the first that isn't 0.
+\ clock_field: the clock down by a field. In field, with interrupts off.
+.clock_field
+    DEC hud_sub
+    BNE clock_field_done
+    LDA #50
+    STA hud_sub
+    LDA hud_seconds
+    ORA hud_minutes
+    BEQ clock_field_done    \ 0m00s
+    SED
+    SEC
+    LDA hud_seconds
+    SBC #1
+    BCS clock_field_seconds
+    LDA hud_minutes         \ 0 seconds: a minute less, and 59
+    SBC #0                  \ (the carry clear: 1 less)
+    STA hud_minutes
+    LDA #&59
+.clock_field_seconds
+    STA hud_seconds
+    CLD
+.clock_field_done
+    RTS
+
+\ hud_clock: the clock's characters that changed, as MMmSSs, the first blank if 0.
 .hud_clock
     LDA #&FF
     STA hud_colour
-    LDA #0
+    PHP
+    SEI
+    LDA hud_minutes
     STA hud_n
+    LDA hud_seconds
+    STA hud_x
+    PLP
+    LDA hud_n
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    BEQ hud_clock_blank
+    ORA #48
+    BNE hud_clock_tens
+.hud_clock_blank
+    LDA #32
+.hud_clock_tens
+    STA hud_wanted
+    LDA hud_n
+    AND #&0F
+    ORA #48
+    STA hud_wanted + 1
+    LDA #109                \ m
+    STA hud_wanted + 2
+    LDA hud_x
+    LSR A
+    LSR A
+    LSR A
+    LSR A
+    ORA #48
+    STA hud_wanted + 3
+    LDA hud_x
+    AND #&0F
+    ORA #48
+    STA hud_wanted + 4
+    LDA #115                \ s
+    STA hud_wanted + 5
     LDX #0
 .hud_clock_digit
-    TXA                     \ the byte: 2 - X / 2
-    LSR A
-    EOR #&FF
-    CLC
-    ADC #3
-    TAY
-    LDA hud_bcd, Y
-    STA hud_tmp
-    TXA
-    AND #1
-    BNE hud_clock_low
-    LDA hud_tmp
-    LSR A
-    LSR A
-    LSR A
-    LSR A
-    JMP hud_clock_value
-.hud_clock_low
-    LDA hud_tmp
-    AND #&0F
-.hud_clock_value
-    BNE hud_clock_shown
-    CPX #5                  \ the last is shown, 0 or not
-    BEQ hud_clock_shown
-    LDY hud_n
-    BNE hud_clock_shown
-    LDA #32                 \ a space
-    BNE hud_clock_char
-.hud_clock_shown
-    LDY #1
-    STY hud_n
-    ORA #48                 \ "0" on
-.hud_clock_char
+    LDA hud_wanted, X
     CMP hud_digits, X
     BEQ hud_clock_next
     STA hud_digits, X

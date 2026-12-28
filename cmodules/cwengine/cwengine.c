@@ -14,9 +14,11 @@
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
 //   cwengine.state(n) -> (alive, health, shots, hits)
 //   cwengine.alive() -> count
-//   cwengine.display(on)                  whether to send moves to the host (built with the sprites module only)
+//   cwengine.display(on, seconds=0)       whether to send moves to the host (built with the sprites module only),
+//                                         and the time the battle may last, which the host's clock shows
 //   cwengine.show()                       after a step: the robots' and bullets' places to the host, as a tick,
-//                                         after at least MIN_FIELDS fields since the last
+//                                         after at least MIN_FIELDS fields since the last; False once the time
+//                                         given to display is up
 //
 // The host draws the robots and bullets gliding to the places sent at each tick, so that what is drawn is where the
 // engine had them a tick before. A bullet that hits something is sent to where it hit, to vanish there, and the
@@ -108,7 +110,7 @@ static int blast_count;
 #if MICROPY_PY_SPRITES
 static blast_t due_blasts[BLASTS];
 static int due_count;
-static int shows;           // ticks sent to the host, which counts them on its clock
+static long fields_left;    // of the time the battle may last, as the host's clock counts it
 static int sent_health[MAX_BODIES];
 static unsigned last_field;
 static int next_spark;
@@ -513,8 +515,8 @@ static struct bs_target *bullet_entry(int *count, int slot, int x, int y, int co
     return entry;
 }
 
-// The scores, if a robot's health changed: as of a tick before, when the shell that changed it gets there, unless
-// NOW
+// The scores, if a robot's health changed, or NOW: as of a tick before, when the shell that changed it gets there,
+// unless NOW
 static void send_scores(int now) {
     int health[MAX_BODIES], i, changed = 0;
     for (i = 0; i < body_count; i++) {
@@ -523,8 +525,8 @@ static void send_scores(int now) {
         sent_health[i] = health[i];
         bodies[i].shown_health = bodies[i].health;
     }
-    if (changed) {
-        check(bs_scores(shows, health, body_count));
+    if (changed || now) {
+        check(bs_scores(health, body_count));
     }
 }
 
@@ -596,15 +598,16 @@ static void send_places(int flags, int jump) {
 }
 #endif
 
-static mp_obj_t cw_display(mp_obj_t on_in) {
+static mp_obj_t cw_display(size_t n_args, const mp_obj_t *args) {
+    mp_obj_t on_in = args[0];
     #if MICROPY_PY_SPRITES
     struct bs_status status;
     int i;
     displaying = mp_obj_is_true(on_in);
     if (!displaying) {
         send_scores(1);     // as they are at the end
+        check(bs_clock(-1));
     } else {
-        shows = 0;
         for (i = 0; i < body_count; i++) {
             sent_health[i] = -1;
         }
@@ -612,6 +615,10 @@ static mp_obj_t cw_display(mp_obj_t on_in) {
         send_scores(1);
         check(bs_status(&status));
         last_field = status.fields;
+        i = n_args > 1 ? mp_obj_get_int(args[1]) : 0;
+        i = i < 0 ? 0 : i > BS_CLOCK_MAX ? BS_CLOCK_MAX : i;
+        fields_left = i * 50L;
+        check(bs_clock(i));
     }
     #else
     if (mp_obj_is_true(on_in)) {
@@ -620,23 +627,25 @@ static mp_obj_t cw_display(mp_obj_t on_in) {
     #endif
     return mp_const_none;
 }
-static MP_DEFINE_CONST_FUN_OBJ_1(cw_display_obj, cw_display);
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_display_obj, 1, 2, cw_display);
 
 static mp_obj_t cw_show(void) {
     #if MICROPY_PY_SPRITES
     struct bs_status status;
     if (!displaying) {
-        return mp_const_none;
+        return mp_const_true;
     }
     do {
         check(bs_status(&status));
     } while (((status.fields - last_field) & 0xffff) < MIN_FIELDS);
+    fields_left -= (status.fields - last_field) & 0xffff;
     last_field = status.fields;
     send_places(BS_TICK, 0);
-    shows++;
     send_scores(0);
+    return mp_obj_new_bool(fields_left > 0);
+    #else
+    return mp_const_true;
     #endif
-    return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(cw_show_obj, cw_show);
 
