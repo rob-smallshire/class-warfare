@@ -1,0 +1,522 @@
+// cwengine: Class Warfare's engine, in C because MicroPython on the 32016 is too slow for it. The game (classwar.py)
+// keeps the robots, their turns and the screen's furniture; this keeps the arena, the robots' bodies and the
+// bullets, moves them, works out what a robot senses, and, when the game is drawn, tells the host's sprite code
+// (panos-beeb-host's beebsprites) where everything is each tick.
+//
+//   cwengine.reset(walls)                 a new battle: walls, 280 bytes, a row of 20 at a time, 1 for a wall
+//   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels; colour for its bullets
+//   cwengine.sense(n) -> (x, y, heading, health, gun, bumped, hurt, ahead, seen)
+//                                         what robot n knows, as docs/robots.md has it; bumped and hurt start
+//                                         again from False
+//   cwengine.orders(n, speed, turning)    its standing orders, brought into range
+//   cwengine.fire(n) -> bool              a bullet from robot n, if its gun is ready
+//   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
+//   cwengine.state(n) -> (alive, health, shots, hits)
+//   cwengine.alive() -> count
+//   cwengine.display(on)                  whether to send moves to the host (built with beeb.sprites only)
+//   cwengine.show()                       after a step: the robots' places to the host, as a tick, after at least
+//                                         MIN_FIELDS fields since the last
+//
+// All in integers, with the same tables everywhere, so that a battle goes the same on the host as on Panos.
+
+#include <stdlib.h>
+
+#include "py/runtime.h"
+#include "py/obj.h"
+
+#if MICROPY_PY_BEEB_SPRITES
+#include "beebsprites.h"
+#endif
+
+#define COLS 20
+#define ROWS 14
+#define CELL 16
+#define MAX_BODIES 8
+#define MAX_BULLETS 24
+#define HEALTH 100
+#define DAMAGE 10
+#define RELOAD 8
+#define BULLET_SPEED 4
+#define MAX_SPEED 3
+#define MIN_SPEED -1
+#define MAX_TURN 8
+#define RADAR_HALF 16
+#define RADAR_RANGE 240
+#define AHEAD_RANGE 160
+#define REACH 5
+#define CLOSE 11
+#define HIT 6
+#define MIN_FIELDS 3
+
+// 16 sin(i pi / 128) for a quarter turn, rounded; and 128 atan(r / 64) / pi
+static const signed char sin16_quarter[65] = {
+    0, 0, 1, 1, 2, 2, 2, 3, 3, 4, 4, 4, 5, 5, 5, 6, 6, 6, 7, 7, 8, 8, 8, 9, 9, 9, 10, 10, 10, 10, 11, 11, 11,
+    12, 12, 12, 12, 13, 13, 13, 13, 14, 14, 14, 14, 14, 14, 15, 15, 15, 15, 15, 15, 15, 16, 16, 16, 16, 16, 16,
+    16, 16, 16, 16, 16,
+};
+static const unsigned char atan_table[65] = {
+    0, 1, 1, 2, 3, 3, 4, 4, 5, 6, 6, 7, 8, 8, 9, 9, 10, 11, 11, 12, 12, 13, 13, 14, 15, 15, 16, 16, 17, 17, 18,
+    18, 19, 19, 20, 20, 21, 21, 22, 22, 23, 23, 24, 24, 25, 25, 25, 26, 26, 27, 27, 27, 28, 28, 29, 29, 29, 30,
+    30, 30, 31, 31, 31, 32, 32,
+};
+
+typedef struct {
+    int x16, y16;           // its middle, in sixteenths of a pixel
+    int heading;            // 0 to 255, 0 east, 64 north
+    int health, gun, speed, turning;
+    int bumped, hurt, alive;
+    int shots, hits;
+    int colour;
+} body_t;
+
+typedef struct {
+    int x16, y16, dx16, dy16;
+    int owner;              // -1: the slot is free
+} bullet_t;
+
+static unsigned char walls[COLS * ROWS];
+static body_t bodies[MAX_BODIES];
+static int body_count;
+static bullet_t bullets[MAX_BULLETS];
+static int displaying;
+#if MICROPY_PY_BEEB_SPRITES
+static unsigned last_field;
+static int predicted = 4 * 16;
+#endif
+
+static int sin16(int heading) {
+    heading &= 255;
+    if (heading < 64) {
+        return sin16_quarter[heading];
+    } else if (heading < 128) {
+        return sin16_quarter[128 - heading];
+    } else if (heading < 192) {
+        return -sin16_quarter[heading - 128];
+    }
+    return -sin16_quarter[256 - heading];
+}
+
+static int cos16(int heading) {
+    return sin16(heading + 64);
+}
+
+// The heading, 0 to 255, of a vector with north positive
+static int atan2_256(int north, int east) {
+    int an = north < 0 ? -north : north;
+    int ae = east < 0 ? -east : east;
+    int a;
+    if (an == 0 && ae == 0) {
+        return 0;
+    }
+    if (ae >= an) {
+        a = atan_table[an * 64 / ae];
+    } else {
+        a = 64 - atan_table[ae * 64 / an];
+    }
+    if (east < 0) {
+        a = 128 - a;
+    }
+    if (north < 0) {
+        a = 256 - a;
+    }
+    return a & 255;
+}
+
+static int isqrt(int n) {
+    int x = 0, bit = 1 << 30;
+    if (n <= 0) {
+        return 0;
+    }
+    while (bit > n) {
+        bit >>= 2;
+    }
+    while (bit) {
+        if (n >= x + bit) {
+            n -= x + bit;
+            x = (x >> 1) + bit;
+        } else {
+            x >>= 1;
+        }
+        bit >>= 2;
+    }
+    return x;
+}
+
+// The arena has walls all round, and nothing passes a wall, so anything in it is in the grid
+static int wall_at(int x16, int y16) {
+    int c = x16 >> 8, r = y16 >> 8;
+    if (c < 0 || c >= COLS || r < 0 || r >= ROWS) {
+        return 1;
+    }
+    return walls[r * COLS + c];
+}
+
+static int blocked(int n, int x16, int y16) {
+    int reach = REACH * 16, close = CLOSE * 16, i;
+    if (wall_at(x16 - reach, y16 - reach) || wall_at(x16 + reach, y16 - reach) || wall_at(x16 - reach, y16 + reach)
+        || wall_at(x16 + reach, y16 + reach)) {
+        return 1;
+    }
+    for (i = 0; i < body_count; i++) {
+        if (i != n && bodies[i].alive && abs(bodies[i].x16 - x16) < close && abs(bodies[i].y16 - y16) < close) {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+// Whether the line from (x16, y16), dx and dy pixels long, crosses no wall: looked at every 4 pixels
+static int clear_line(int x16, int y16, int dx, int dy, int distance) {
+    int steps = distance >> 2, i;
+    for (i = 1; i < steps; i++) {
+        if (wall_at(x16 + dx * 16 * i / steps, y16 + dy * 16 * i / steps)) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static body_t *get_body(mp_obj_t n_in) {
+    int n = mp_obj_get_int(n_in);
+    if (n < 0 || n >= body_count) {
+        mp_raise_ValueError(MP_ERROR_TEXT("no such robot"));
+    }
+    return &bodies[n];
+}
+
+static mp_obj_t cw_reset(mp_obj_t walls_in) {
+    mp_buffer_info_t info;
+    int i;
+    mp_get_buffer_raise(walls_in, &info, MP_BUFFER_READ);
+    if (info.len != COLS * ROWS) {
+        mp_raise_ValueError(MP_ERROR_TEXT("walls are 280 bytes"));
+    }
+    for (i = 0; i < COLS * ROWS; i++) {
+        walls[i] = ((unsigned char *)info.buf)[i] != 0;
+    }
+    body_count = 0;
+    for (i = 0; i < MAX_BULLETS; i++) {
+        bullets[i].owner = -1;
+    }
+    displaying = 0;
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_reset_obj, cw_reset);
+
+static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
+    body_t *body;
+    (void)n_args;
+    if (body_count == MAX_BODIES) {
+        mp_raise_ValueError(MP_ERROR_TEXT("8 robots at most"));
+    }
+    body = &bodies[body_count];
+    body->x16 = mp_obj_get_int(args[0]) * 16;
+    body->y16 = mp_obj_get_int(args[1]) * 16;
+    body->heading = mp_obj_get_int(args[2]) & 255;
+    body->colour = mp_obj_get_int(args[3]) & 3;
+    body->health = HEALTH;
+    body->gun = 0;
+    body->speed = 0;
+    body->turning = 0;
+    body->bumped = 0;
+    body->hurt = 0;
+    body->alive = 1;
+    body->shots = 0;
+    body->hits = 0;
+    return MP_OBJ_NEW_SMALL_INT(body_count++);
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_add_obj, 4, 4, cw_add);
+
+static mp_obj_t cw_sense(mp_obj_t n_in) {
+    body_t *body = get_body(n_in), *other;
+    int n = body - bodies;
+    int ahead, x16, y16, sx, sy, i, j, dx, dy, distance, bearing;
+    int seen_distance[MAX_BODIES], seen_bearing[MAX_BODIES], seen_count = 0;
+    mp_obj_t items[9], pair[2], seen[MAX_BODIES];
+
+    // Ahead: how far it could drive straight on, in steps of 4 pixels
+    sx = cos16(body->heading) * 4;
+    sy = -sin16(body->heading) * 4;
+    x16 = body->x16;
+    y16 = body->y16;
+    for (ahead = 0; ahead < AHEAD_RANGE; ahead += 4) {
+        x16 += sx;
+        y16 += sy;
+        if (wall_at(x16, y16)) {
+            break;
+        }
+    }
+    // The radar
+    for (i = 0; i < body_count; i++) {
+        other = &bodies[i];
+        if (i == n || !other->alive) {
+            continue;
+        }
+        dx = (other->x16 - body->x16) >> 4;
+        dy = (other->y16 - body->y16) >> 4;
+        if (abs(dx) > RADAR_RANGE || abs(dy) > RADAR_RANGE) {
+            continue;
+        }
+        distance = isqrt(dx * dx + dy * dy);
+        if (distance > RADAR_RANGE) {
+            continue;
+        }
+        bearing = ((atan2_256(-dy, dx) - body->heading + 128) & 255) - 128;
+        if (bearing < -RADAR_HALF || bearing > RADAR_HALF || !clear_line(body->x16, body->y16, dx, dy, distance)) {
+            continue;
+        }
+        // Nearest first
+        for (j = seen_count; j > 0 && (seen_distance[j - 1] > distance
+                                        || (seen_distance[j - 1] == distance && seen_bearing[j - 1] > bearing)); j--) {
+            seen_distance[j] = seen_distance[j - 1];
+            seen_bearing[j] = seen_bearing[j - 1];
+        }
+        seen_distance[j] = distance;
+        seen_bearing[j] = bearing;
+        seen_count++;
+    }
+    for (i = 0; i < seen_count; i++) {
+        pair[0] = MP_OBJ_NEW_SMALL_INT(seen_distance[i]);
+        pair[1] = MP_OBJ_NEW_SMALL_INT(seen_bearing[i]);
+        seen[i] = mp_obj_new_tuple(2, pair);
+    }
+    items[0] = MP_OBJ_NEW_SMALL_INT(body->x16 >> 4);
+    items[1] = MP_OBJ_NEW_SMALL_INT(body->y16 >> 4);
+    items[2] = MP_OBJ_NEW_SMALL_INT(body->heading);
+    items[3] = MP_OBJ_NEW_SMALL_INT(body->health);
+    items[4] = MP_OBJ_NEW_SMALL_INT(body->gun);
+    items[5] = mp_obj_new_bool(body->bumped);
+    items[6] = mp_obj_new_bool(body->hurt);
+    items[7] = MP_OBJ_NEW_SMALL_INT(ahead);
+    items[8] = mp_obj_new_list(seen_count, seen);
+    body->bumped = 0;
+    body->hurt = 0;
+    return mp_obj_new_tuple(9, items);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_sense_obj, cw_sense);
+
+static int clamp(mp_obj_t value_in, int low, int high) {
+    mp_int_t value;
+    #if MICROPY_PY_BUILTINS_FLOAT
+    if (mp_obj_is_float(value_in)) {
+        value = (mp_int_t)mp_obj_get_float(value_in);
+    } else
+    #endif
+    value = mp_obj_get_int(value_in);
+    return value < low ? low : value > high ? high : (int)value;
+}
+
+static mp_obj_t cw_orders(mp_obj_t n_in, mp_obj_t speed_in, mp_obj_t turning_in) {
+    body_t *body = get_body(n_in);
+    body->speed = clamp(speed_in, MIN_SPEED, MAX_SPEED);
+    body->turning = clamp(turning_in, -MAX_TURN, MAX_TURN);
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_3(cw_orders_obj, cw_orders);
+
+static mp_obj_t cw_fire(mp_obj_t n_in) {
+    body_t *body = get_body(n_in);
+    bullet_t *bullet;
+    int slot, c, s;
+    if (!body->alive || body->gun) {
+        return mp_const_false;
+    }
+    for (slot = 0; slot < MAX_BULLETS && bullets[slot].owner >= 0; slot++) {
+    }
+    if (slot == MAX_BULLETS) {
+        return mp_const_false;
+    }
+    c = cos16(body->heading);
+    s = sin16(body->heading);
+    bullet = &bullets[slot];
+    bullet->owner = body - bodies;
+    bullet->x16 = body->x16 + c * 8;
+    bullet->y16 = body->y16 - s * 8;
+    bullet->dx16 = c * BULLET_SPEED;
+    bullet->dy16 = -s * BULLET_SPEED;
+    body->gun = RELOAD;
+    body->shots++;
+    #if MICROPY_PY_BEEB_SPRITES
+    if (displaying) {
+        struct bs_shot shot;
+        shot.bullet = slot;
+        shot.x = (bullet->x16 >> 4) - 1;
+        shot.y = (bullet->y16 >> 4) - 1;
+        shot.colour = body->colour;
+        shot.dx = (long)bullet->dx16 * 16 / predicted;      // its step a field, from its step a tick
+        shot.dy = (long)bullet->dy16 * 16 / predicted;
+        bs_fire(&shot, 1);
+    }
+    #endif
+    return mp_const_true;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_fire_obj, cw_fire);
+
+static mp_obj_t cw_step(void) {
+    int i, j, x16, y16, hit = HIT * 16;
+    body_t *body;
+    bullet_t *bullet;
+    for (i = 0; i < body_count; i++) {
+        body = &bodies[i];
+        if (!body->alive) {
+            continue;
+        }
+        if (body->gun) {
+            body->gun--;
+        }
+        body->heading = (body->heading + body->turning) & 255;
+        if (body->speed) {
+            x16 = body->x16 + cos16(body->heading) * body->speed;
+            y16 = body->y16 - sin16(body->heading) * body->speed;
+            if (blocked(i, x16, y16)) {
+                body->bumped = 1;
+            } else {
+                body->x16 = x16;
+                body->y16 = y16;
+            }
+        }
+    }
+    for (i = 0; i < MAX_BULLETS; i++) {
+        bullet = &bullets[i];
+        if (bullet->owner < 0) {
+            continue;
+        }
+        bullet->x16 += bullet->dx16;
+        bullet->y16 += bullet->dy16;
+        if (!wall_at(bullet->x16, bullet->y16)) {
+            for (j = 0; j < body_count; j++) {
+                body = &bodies[j];
+                if (body->alive && j != bullet->owner && abs(body->x16 - bullet->x16) < hit
+                    && abs(body->y16 - bullet->y16) < hit) {
+                    break;
+                }
+            }
+            if (j == body_count) {
+                continue;
+            }
+            body->health -= DAMAGE;
+            body->hurt = 1;
+            bodies[bullet->owner].hits++;
+            if (body->health <= 0) {
+                body->health = 0;
+                body->alive = 0;
+            }
+        }
+        bullet->owner = -1;
+        #if MICROPY_PY_BEEB_SPRITES
+        if (displaying) {
+            struct bs_target gone;
+            gone.sprite = i;
+            gone.x = gone.y = gone.picture = gone.fields = gone.jump = gone.vanish = 0;
+            gone.hidden = 1;
+            bs_bullets(&gone, 1, 0);
+        }
+        #endif
+    }
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_step_obj, cw_step);
+
+static mp_obj_t cw_state(mp_obj_t n_in) {
+    body_t *body = get_body(n_in);
+    mp_obj_t items[4];
+    items[0] = mp_obj_new_bool(body->alive);
+    items[1] = MP_OBJ_NEW_SMALL_INT(body->health);
+    items[2] = MP_OBJ_NEW_SMALL_INT(body->shots);
+    items[3] = MP_OBJ_NEW_SMALL_INT(body->hits);
+    return mp_obj_new_tuple(4, items);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_state_obj, cw_state);
+
+static mp_obj_t cw_alive(void) {
+    int i, count = 0;
+    for (i = 0; i < body_count; i++) {
+        count += bodies[i].alive;
+    }
+    return MP_OBJ_NEW_SMALL_INT(count);
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_alive_obj, cw_alive);
+
+#if MICROPY_PY_BEEB_SPRITES
+static void check(int status) {
+    if (status < 0) {
+        mp_raise_OSError(-status);
+    }
+}
+
+static void send_places(int flags, int jump) {
+    struct bs_target targets[MAX_BODIES];
+    int i;
+    for (i = 0; i < body_count; i++) {
+        targets[i].sprite = i;
+        targets[i].x = (bodies[i].x16 >> 4) - 6;
+        targets[i].y = (bodies[i].y16 >> 4) - 6;
+        targets[i].picture = ((bodies[i].heading + 16) >> 5) & 7;
+        targets[i].fields = 0;
+        targets[i].hidden = !bodies[i].alive;
+        targets[i].jump = jump;
+        targets[i].vanish = 0;
+    }
+    check(bs_target(targets, body_count, flags));
+}
+#endif
+
+static mp_obj_t cw_display(mp_obj_t on_in) {
+    #if MICROPY_PY_BEEB_SPRITES
+    struct bs_status status;
+    displaying = mp_obj_is_true(on_in);
+    if (displaying) {
+        send_places(0, 1);
+        check(bs_status(&status));
+        last_field = status.fields;
+    }
+    #else
+    if (mp_obj_is_true(on_in)) {
+        mp_raise_ValueError(MP_ERROR_TEXT("built without beeb.sprites"));
+    }
+    #endif
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_display_obj, cw_display);
+
+static mp_obj_t cw_show(void) {
+    #if MICROPY_PY_BEEB_SPRITES
+    struct bs_status status;
+    if (!displaying) {
+        return mp_const_none;
+    }
+    do {
+        check(bs_status(&status));
+    } while (((status.fields - last_field) & 0xffff) < MIN_FIELDS);
+    last_field = status.fields;
+    predicted = status.predicted ? status.predicted : 16;
+    send_places(BS_TICK, 0);
+    #endif
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(cw_show_obj, cw_show);
+
+static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
+    { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_cwengine) },
+    { MP_ROM_QSTR(MP_QSTR_reset), MP_ROM_PTR(&cw_reset_obj) },
+    { MP_ROM_QSTR(MP_QSTR_add), MP_ROM_PTR(&cw_add_obj) },
+    { MP_ROM_QSTR(MP_QSTR_sense), MP_ROM_PTR(&cw_sense_obj) },
+    { MP_ROM_QSTR(MP_QSTR_orders), MP_ROM_PTR(&cw_orders_obj) },
+    { MP_ROM_QSTR(MP_QSTR_fire), MP_ROM_PTR(&cw_fire_obj) },
+    { MP_ROM_QSTR(MP_QSTR_step), MP_ROM_PTR(&cw_step_obj) },
+    { MP_ROM_QSTR(MP_QSTR_state), MP_ROM_PTR(&cw_state_obj) },
+    { MP_ROM_QSTR(MP_QSTR_alive), MP_ROM_PTR(&cw_alive_obj) },
+    { MP_ROM_QSTR(MP_QSTR_display), MP_ROM_PTR(&cw_display_obj) },
+    { MP_ROM_QSTR(MP_QSTR_show), MP_ROM_PTR(&cw_show_obj) },
+    { MP_ROM_QSTR(MP_QSTR_COLS), MP_ROM_INT(COLS) },
+    { MP_ROM_QSTR(MP_QSTR_ROWS), MP_ROM_INT(ROWS) },
+    { MP_ROM_QSTR(MP_QSTR_CELL), MP_ROM_INT(CELL) },
+};
+static MP_DEFINE_CONST_DICT(cwengine_module_globals, cwengine_module_globals_table);
+
+const mp_obj_module_t cwengine_module = {
+    .base = { &mp_type_module },
+    .globals = (mp_obj_dict_t *)&cwengine_module_globals,
+};
+
+MP_REGISTER_MODULE(MP_QSTR_cwengine, cwengine_module);
