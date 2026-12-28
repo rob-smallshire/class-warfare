@@ -2692,12 +2692,27 @@ hud_x = &84
     RTS
 
 \ clock: +5 the minutes, +6 the seconds, each in decimal, 0 to &99 and &59: the clock, which the field counts down to
-\ 0m00s, a second each 50 fields, and draws now. Minutes &FF: the clock stopped, as it is.
+\ 0m00s, a second each 50 fields, and draws now. Minutes &FF: the clock stopped, as it is. A clock set is a new round,
+\ on a panel drawn afresh: the scores and the clock as drawn are forgotten, so that all of them are drawn again.
 .clock
     LDY #5
     LDA (block), Y
     CMP #&FF
     BEQ clock_stop
+    LDX #SPRITES - 1
+    LDA #&FF
+.clock_forget_health
+    STA hud_health, X
+    DEX
+    BPL clock_forget_health
+    LDX #5
+    LDA #0
+.clock_forget_digits
+    STA hud_digits, X
+    DEX
+    BPL clock_forget_digits
+    LDY #5
+    LDA (block), Y
     PHP
     SEI
     STA hud_minutes

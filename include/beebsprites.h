@@ -120,7 +120,8 @@ int bs_scores(const int *health, int count);
 
 /* The clock, in row 30, columns 33 to 38, as MMmSSs: set to SECONDS, 0 to BS_CLOCK_MAX, and drawn, then counted
  * down by the host's fields, 50 a second, to 0m00s, and drawn as it changes at each bs_target call with BS_TICK.
- * SECONDS negative: the clock stopped, as it is. 0, or a negative code. */
+ * SECONDS negative: the clock stopped, as it is. Setting it starts a round: the host forgets the scores and clock it
+ * drew, and draws them all again, from the next bs_scores. 0, or a negative code. */
 #define BS_CLOCK_MAX (99 * 60 + 59)
 int bs_clock(int seconds);
 

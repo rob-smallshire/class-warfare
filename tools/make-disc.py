@@ -5,8 +5,9 @@
 
 The disc is Beebium's Panos disc (from its preset model-b-plus-32016-copro) with a directory ClassWar holding
 micropy, a MicroPython linked with the game's modules, cwengine and sprites; the game as classwar-py and, compiled to
-bytecode by mpy-cross from PyPI (through uvx), as classwar-mpy, which starts more than a minute sooner; and the
-robots in robots. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
+bytecode by mpy-cross from PyPI (through uvx), as classwar-mpy, which starts more than a minute sooner; the robots in
+robots; and classwar-cmd, which shows the cover (splash-scr, from art/splash.png by tools/make-splash.py, with
+setup-vdu) while the game starts. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
 ~/Code/panos-micropython by default):
 
     make VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules \
@@ -66,6 +67,8 @@ def main():
     arguments = parser.parse_args()
 
     panos_link = load("panos_link", MICROPYTHON_DIRPATH / "tools" / "panos-link.py")
+    make_splash = load("make_splash", GAME_DIRPATH / "tools" / "make-splash.py")
+    from PIL import Image
     import beebium.server
     from oaknut.adfs import ADFS
 
@@ -89,6 +92,10 @@ def main():
         put(game, "micropy-rif", program)
         put(game, "classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes())
         put(game, "classwar-mpy", bytecode(GAME_DIRPATH / "classwar.py"))
+        put(game, "classwar-cmd", (GAME_DIRPATH / "classwar.cmd").read_bytes())
+        put(game, "setup-vdu", make_splash.SETUP_VDU)
+        put(game, "splash-scr", make_splash.screen_bytes(make_splash.quantised(
+            Image.open(GAME_DIRPATH / "art" / "splash.png"), "none")))
         for robot_filepath in sorted((GAME_DIRPATH / "robots").glob("*.py")):
             put(game, f"robots.{robot_filepath.stem}-py", robot_filepath.read_bytes())
     print(f"make-disc: {out_dirpath / 'classwar.dat'}, with micropy of {len(program)} bytes")

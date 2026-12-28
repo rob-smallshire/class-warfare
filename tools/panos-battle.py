@@ -83,7 +83,7 @@ def main():
     panos = panos_test.Panos(work_dirpath, arguments.speed)
     try:
         panos.start()
-        command = " ".join(["micropy classwar-py", arguments.options, *names]).replace("  ", " ")
+        command = " ".join(["micropy classwar-py +b", arguments.options, *names]).replace("  ", " ")
         print(f"panos-battle: {command}")
         start = panos.seconds()
         result = panos.console.run(command, prompt="->", wait=False)

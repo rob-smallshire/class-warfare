@@ -16,6 +16,9 @@
 //   cwengine.alive() -> count
 //   cwengine.display(on, seconds=0)       whether to send moves to the host (built with the sprites module only),
 //                                         and the time the battle may last, which the host's clock shows
+//   cwengine.arena_vdu(first_code, colour) -> bytes   VDU codes that draw the walls in text columns and rows 0 to 31,
+//                                         in colour, each wall cell a character from first_code up, defined as
+//                                         it is first needed (see arena_vdu below)
 //   cwengine.show()                       after a step: the robots' and bullets' places to the host, as a tick,
 //                                         after at least MIN_FIELDS fields since the last; False once the time
 //                                         given to display is up
@@ -27,6 +30,7 @@
 // All in integers, with the same tables everywhere, so that a battle goes the same on the host as on Panos.
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "py/runtime.h"
 #include "py/obj.h"
@@ -240,6 +244,75 @@ static mp_obj_t cw_reset(mp_obj_t walls_in) {
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_reset_obj, cw_reset);
+
+static int cell_wall(int c, int r) {
+    return c < 0 || c >= COLS || r < 0 || r >= ROWS || walls[r * COLS + c];
+}
+
+// As in Don't Dither!: each wall cell is a character, drawn with a rim along each side that has no wall beside it,
+// and a dot where two such sides meet round a corner, so that joined cells make one outlined shape. A character is
+// defined (VDU 23) as each new pattern is met, from first_code up; in C, as in Python on the 32016 this took seconds.
+static mp_obj_t cw_arena_vdu(mp_obj_t first_in, mp_obj_t colour_in) {
+    static unsigned char out[4 + ROWS * 3 + COLS * ROWS + 64 * 10];
+    unsigned char patterns[64][8];
+    int first = mp_obj_get_int(first_in), kinds = 0, n = 0;
+    out[n++] = 17;
+    out[n++] = mp_obj_get_int(colour_in);
+    out[n++] = 17;
+    out[n++] = 128;
+    for (int r = 0; r < ROWS; r++) {
+        out[n++] = 31;
+        out[n++] = 0;
+        out[n++] = r;
+        for (int c = 0; c < COLS; c++) {
+            if (!walls[r * COLS + c]) {
+                out[n++] = ' ';
+                continue;
+            }
+            int north = cell_wall(c, r - 1), east = cell_wall(c + 1, r);
+            int south = cell_wall(c, r + 1), west = cell_wall(c - 1, r);
+            unsigned char rows[8];
+            for (int i = 0; i < 8; i++) {
+                rows[i] = (west ? 0 : 0x80) | (east ? 0 : 0x01);
+            }
+            if (!north) {
+                rows[0] = 0xff;
+            }
+            if (!south) {
+                rows[7] = 0xff;
+            }
+            if (north && west && !cell_wall(c - 1, r - 1)) {
+                rows[0] |= 0x80;
+            }
+            if (north && east && !cell_wall(c + 1, r - 1)) {
+                rows[0] |= 0x01;
+            }
+            if (south && west && !cell_wall(c - 1, r + 1)) {
+                rows[7] |= 0x80;
+            }
+            if (south && east && !cell_wall(c + 1, r + 1)) {
+                rows[7] |= 0x01;
+            }
+            int kind = 0;
+            while (kind < kinds && memcmp(patterns[kind], rows, 8) != 0) {
+                kind++;
+            }
+            if (kind == kinds) {
+                if (kinds == 64 || first + kinds > 255) {
+                    mp_raise_ValueError(MP_ERROR_TEXT("too many kinds of wall cell"));
+                }
+                memcpy(patterns[kinds++], rows, 8);
+                out[n++] = 23;
+                out[n++] = first + kind;
+                memcpy(out + n, rows, 8);
+                n += 8;
+            }
+            out[n++] = first + kind;
+        }
+    }
+    return mp_obj_new_bytes(out, n);
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(cw_arena_vdu_obj, cw_arena_vdu);
 
 static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body_t *body;
@@ -612,13 +685,13 @@ static mp_obj_t cw_display(size_t n_args, const mp_obj_t *args) {
             sent_health[i] = -1;
         }
         send_places(0, 1);
-        send_scores(1);
         check(bs_status(&status));
         last_field = status.fields;
         i = n_args > 1 ? mp_obj_get_int(args[1]) : 0;
         i = i < 0 ? 0 : i > BS_CLOCK_MAX ? BS_CLOCK_MAX : i;
         fields_left = i * 50L;
-        check(bs_clock(i));
+        check(bs_clock(i));     // which makes the host forget the scores it drew: a new round
+        send_scores(1);
     }
     #else
     if (mp_obj_is_true(on_in)) {
@@ -661,6 +734,7 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_alive), MP_ROM_PTR(&cw_alive_obj) },
     { MP_ROM_QSTR(MP_QSTR_display), MP_ROM_PTR(&cw_display_obj) },
     { MP_ROM_QSTR(MP_QSTR_show), MP_ROM_PTR(&cw_show_obj) },
+    { MP_ROM_QSTR(MP_QSTR_arena_vdu), MP_ROM_PTR(&cw_arena_vdu_obj) },
     { MP_ROM_QSTR(MP_QSTR_COLS), MP_ROM_INT(COLS) },
     { MP_ROM_QSTR(MP_QSTR_ROWS), MP_ROM_INT(ROWS) },
     { MP_ROM_QSTR(MP_QSTR_CELL), MP_ROM_INT(CELL) },

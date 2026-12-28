@@ -6,9 +6,18 @@ draws the battle at 25 frames a second with the game's own sprite code, moving e
 places the game sends it a few times a second. The sprite code reaches the host through
 [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host).
 
-Write a robot in the Panos editor ([docs/robots.md](docs/robots.md) says how), then:
+Write a robot in the Panos editor ([docs/robots.md](docs/robots.md) says how), put it in the game's `robots`
+directory, and in the game's directory type:
 
-    micropy classwar-py +a maze tracker-py sniper-py mine-py
+    classwar
+
+The cover shows while the game starts. Then choose the robots, with the cursor keys and SPACE, and press RETURN to
+fight. ESCAPE stops a round; the results stay in the arena until a key, which goes back to choosing, as before.
+ESCAPE there goes back to Panos, to edit a robot. Other ways to start:
+
+    micropy classwar-mpy mine                              choose from the directory mine
+    micropy classwar-mpy robots.tracker-py mine-py         these robots, with no choosing: one will do, to try it
+    micropy classwar-mpy +a maze +m 2:30 ...               the maze arena, rounds of at most 2 minutes 30 seconds
 
 Nothing here has run on real hardware: only in emulation, in [Beebium](https://github.com/rob-smallshire/beebium).
 
@@ -26,6 +35,7 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
 | `tools/make-disc.py` | a hard disc to play on, in an emulated B+ with a 32016 second processor |
+| `classwar.cmd`, `art/splash.png`, `tools/make-splash.py` | the command file that starts the game, and the cover it shows meanwhile, made into a MODE 1 screen |
 
 ## Building
 
@@ -52,10 +62,14 @@ in a directory ClassWar:
 Attach it to a B+ with a 32016 second processor and, at Panos's prompt:
 
     set dir adfs::0.$.ClassWar
-    micropy classwar-mpy +a maze robots.tracker-py robots.sniper-py robots.crawler-py robots.spinner-py
+    classwar
 
-classwar-mpy is the game compiled to bytecode, which starts in about 40 seconds at 6 MHz with two robots; classwar-py,
-the same game from its source, takes more than a minute longer, compiling it.
+classwar-cmd shows the cover (`star load`s it into the BBC Micro's screen memory) within about 8 seconds, and the
+robots to choose from come about 40 seconds later, at 6 MHz. It runs classwar-mpy, the game compiled to bytecode;
+classwar-py, the same game from its source, takes more than a minute longer to start, compiling it. Reading a robot
+the first time takes a few seconds too, as MicroPython compiles it; after that it is kept for the next round.
+
+`tools/make-splash.py --preview cover.png` shows how the cover looks in MODE 1's four colours.
 
 ## The rules
 
