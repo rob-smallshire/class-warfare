@@ -24,6 +24,7 @@
 # Without the sprites module (as in MicroPython on the host) one round runs without drawing, and only the result is
 # printed: a directory gives its first six robots. See docs/robots.md for how to write a robot.
 
+import gc
 import os
 import sys
 
@@ -50,6 +51,7 @@ POINTS_HIT = 10
 POINTS_KILL = 50
 POINTS_ALIVE = 25
 POINTS_LAST = 50
+LINGER = 300                    # centiseconds the round goes on, on the screen, once one robot is left
 
 # The Ministry of Engagement, in cwengine: its notice in the panel's rows 27 to 29, where the arena's name is
 MINISTRY_WARNING = 1
@@ -274,19 +276,34 @@ class Game:
         if self.screen:
             self.screen.start(self, seconds)
         self.times = [0, 0, 0]      # centiseconds thinking, moving, and showing, when timing
+        # Each tick's centiseconds, to 255: in all, thinking and showing, three bytes a tick, in pieces of 256 ticks:
+        # nothing left in the heap a tick to split it, and no one large piece of it wanted
         self.ticks = []
+        self.timed = 0
+        self.heap = [gc.mem_free(), 0] if timing else None      # free at the start and the end
         self.begun = centiseconds()
         state = cwengine.state
         ministry = cwengine.ministry
         notice = 0
         last = 1 if len(self.bodies) > 1 else 0     # one robot alone runs until the time is up, for trying it
-        while self.tick < ticks and cwengine.alive() > last:
+        ranked = None
+        while self.tick < ticks:
+            if ranked is None and cwengine.alive() <= last:
+                # Decided: the results as they stand, and on the screen a few seconds more of the survivor alone,
+                # and the last explosion
+                ranked = self.result()
+                ended_tick, ended = self.tick, centiseconds()
+                if not self.screen:
+                    break
+                linger_until = centiseconds() + LINGER
+            if ranked is not None and centiseconds() >= linger_until:
+                break
             if not self.round:
                 self.round = [body for body in self.bodies if state(body.index)[0]]
                 self.random.shuffle(self.round)
-            body = self.round.pop()
+            body = self.round.pop() if self.round else None
             t0 = centiseconds() if timing else 0
-            if not body.broken and state(body.index)[0]:
+            if body and not body.broken and state(body.index)[0]:
                 self.think(body)
             t1 = centiseconds() if timing else 0
             cwengine.step()
@@ -300,7 +317,7 @@ class Game:
                     self.screen.notice(notice, self)
                 key = beeb.inkey(0)
                 if key == KEY_ESCAPE:
-                    self.stopped = True
+                    self.stopped = ranked is None       # not if the round was already decided
                     break
                 if key in KEYS_SOUND:
                     self.screen.toggle_sound()
@@ -309,11 +326,22 @@ class Game:
                 self.times[0] += t1 - t0
                 self.times[1] += t2 - t1
                 self.times[2] += t3 - t2
-                self.ticks.append((t3 - t0, self.tick, t1 - t0, t3 - t2))     # each tick's length
+                if not self.timed & 255:
+                    self.ticks.append(bytearray(3 * 256))
+                piece, i = self.ticks[-1], 3 * (self.timed & 255)
+                piece[i] = min(255, t3 - t0)
+                piece[i + 1] = min(255, t1 - t0)
+                piece[i + 2] = min(255, t3 - t2)
+                self.timed += 1
         self.ended = centiseconds()
+        if timing:
+            self.heap[1] = gc.mem_free()
         if self.screen:
             self.screen.finish()
-        return self.result()
+        if ranked is None:
+            return self.result()
+        self.tick, self.ended = ended_tick, ended
+        return ranked
 
     def result(self):
         for body in self.bodies:
@@ -350,6 +378,7 @@ class Screen:
         self.sound = True
         self.music_loaded = None        # the arena's file whose music is in the host's sideways RAM
         self.music = False              # whether the round has music
+        self.piece = bytearray(512)     # pictures and music read through it, a piece at a time: little garbage
 
     def open(self):
         # VDU 6 first: the splash screen (classwar-cmd) leaves the VDU drivers off, so that Panos's words don't
@@ -538,6 +567,7 @@ class Screen:
             sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         self.music = self.load_music(game.arena)
+        gc.collect()                    # now, while the arena is drawn, rather than in the round: it takes seconds
         sprites.start()
         if self.music and self.sound:
             sprites.music_play(True)
@@ -577,12 +607,12 @@ class Screen:
         offset = 0
         try:
             while True:
-                piece = music.read(512)
-                if not piece:
+                n = music.readinto(self.piece)
+                if not n:
                     break
-                if not sprites.music(piece, offset):
+                if not sprites.music(self.piece if n == len(self.piece) else self.piece[:n], offset):
                     return False        # no sideways RAM bank free: no music
-                offset += len(piece)
+                offset += n
         finally:
             music.close()
         self.music_loaded = arena.filename
@@ -594,12 +624,13 @@ class Screen:
         game = self.game
         self.clear(0, 0, 31, 31)
         self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else "Round over")
-        self.text(1, 2, TEXT_COLOUR, "%s, %d ticks" % (game.arena_name, game.tick))
-        self.text(0, 4, TEXT_COLOUR, "         score hits kills health")
+        self.text(1, 2, TEXT_COLOUR, ("%s, %d ticks" % (game.arena_name, game.tick))[:31])
+        # 32 columns, the arena's, each heading over the right of its figures
+        self.text(0, 4, TEXT_COLOUR, "%-8s%6s%5s%6s%7s" % ("", "score", "hits", "kills", "health"))
         row = 5
         for body in ranked:
             ink = colours(body.index)[1]
-            self.text(0, row, ink, "%-9s%6d%5d%6d%7s" % (body.name[:9], body.points, body.hits, body.kills,
+            self.text(0, row, ink, "%-8s%6d%5d%6d%7s" % (body.name[:8], body.points, body.hits, body.kills,
                                                          body.health if body.alive else "out"))
             row += 1
             if body.broken:
@@ -631,10 +662,10 @@ class Screen:
             # A piece at a time: by now the heap may have no room for the whole
             more = False
             while True:
-                piece = picture.read(512)
-                if not piece:
+                n = picture.readinto(self.piece)
+                if not n:
                     break
-                sprites.picture(piece, more)
+                sprites.picture(self.piece if n == len(self.piece) else self.piece[:n], more)
                 more = True
             picture.close()
         else:
@@ -866,12 +897,26 @@ def main(argv):
     # The last round's results, for the record
     print("%s, seed %d: %d ticks%s" % (game.arena_name, game.seed, game.tick, ", stopped" if game.stopped else ""))
     if timing:
+        print("heap free: %d at the start, %d at the end" % tuple(game.heap))
         print("cs: battle %d: thinking %d, moving %d, showing %d" % (
             game.ended - game.begun, game.times[0], game.times[1], game.times[2]))
-        lengths = sorted(t[0] for t in game.ticks)
-        if lengths:
-            print("tick cs: median %d, longest %d" % (lengths[len(lengths) // 2], lengths[-1]))
-            print("longest (cs, tick, thinking, showing):", sorted(game.ticks, reverse=True)[:8])
+        if game.timed:
+            counts = [0] * 256
+            longest = []                # the 8 longest: (cs, tick, thinking, showing)
+            for k in range(game.timed):
+                piece, i = game.ticks[k >> 8], 3 * (k & 255)
+                cs = piece[i]
+                counts[cs] += 1
+                if len(longest) < 8 or cs > longest[-1][0]:
+                    longest.append((cs, k + 1, piece[i + 1], piece[i + 2]))
+                    longest.sort(reverse=True)
+                    del longest[8:]
+            seen, median = 0, 0
+            while seen + counts[median] <= game.timed // 2:
+                seen += counts[median]
+                median += 1
+            print("tick cs: median %d, longest %d" % (median, longest[0][0]))
+            print("longest (cs, tick, thinking, showing):", longest)
         if screen and screen.status:
             status = screen.status
             print("host: %d fields, %d late, %d redraws deferred, longest field %d units of 256 us" % (

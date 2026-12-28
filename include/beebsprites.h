@@ -140,8 +140,9 @@ int bs_picture(const unsigned char *operations, unsigned length);
 /* The same in pieces, split anywhere: MORE 0 for the first, 1 for each after it */
 int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 
-/* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a tank destroyed), its own effects on the
- * noise channel. One that would cut a weightier one short, still playing, is not played. BS_SOUND_QUIET silences
+/* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a bomb), its own effects on the noise
+ * channel; or BS_SOUND_WRECK, a tank destroyed, a roar falling from a crash to a rumble, which takes tone channel 2
+ * from the engines meanwhile and which nothing cuts short. One that would cut a weightier one short, still playing, is not played. BS_SOUND_QUIET silences
  * everything, the siren and the engines too, which the host plays by itself while it moves the tanks: the three
  * that moved most recently each rumble on a tone channel (bs_stop sends it). 0, or a negative code. */
 #define BS_SOUND_SHOT 0
@@ -152,6 +153,7 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 #define BS_SOUND_ON 5      /* all sound on again, as it is to begin with */
 #define BS_SOUND_SIREN 6   /* the air-raid siren, wailing on tone channel 0, which an engine gives up, until... */
 #define BS_SOUND_SIREN_OFF 7   /* ...this */
+#define BS_SOUND_WRECK 8
 int bs_sound(int sound);
 
 /* Text in the panel at the right, drawn by the host as it draws the scores, without the MOS: WORDS, LENGTH

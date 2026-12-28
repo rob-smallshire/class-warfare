@@ -108,7 +108,8 @@ starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a f
 
 An arena may have music too, NAME.mus beside it, for a Music 5000. It plays through the round if the host has a
 sideways RAM bank free (a B+ 128K, say); without one, or without the board, the arena is as it was. The Walled Garden
-has a tune, a gentle swing quite unsuited to armoured combat. Q turns it off and on with the rest of the sound.
+has a tune: a light orchestra's swing, piano, glockenspiel, strings, brass and a whistler, all 16 of the board's
+channels, quite unsuited to armoured combat. Q turns it off and on with the rest of the sound.
 
     uv run python tools/make-music.py garden          art/music/garden.m5, with art/music/orchestra.m5, as arenas/garden.mus
 
@@ -120,7 +121,8 @@ The game moves in ticks; at each, one robot thinks, in an order shuffled each ro
 its standing orders and every bullet flies. A hit costs 10 of a robot's 100 health. The round ends when one robot is
 left, or after 3000 ticks (`+t`), or when the clock at the bottom right runs out (3 minutes, or `+m 2:30`); the most
 points win: 10 for each hit landed, 50 for each robot destroyed, 25 for surviving and 50 more for being the last one
-left. A robot that only hides can't win.
+left. A robot destroyed bursts apart with a roar; when only one is left, the round goes on for a few seconds more on
+the screen, the survivor alone, though the score is settled. A robot that only hides can't win.
 
 Nor can it hide for long. The Ministry of Engagement watches for a robot that keeps to one place, landing no hits:
 after about 300 ticks it sounds the air-raid siren, names the robot in the panel, and hovers crosshairs over the

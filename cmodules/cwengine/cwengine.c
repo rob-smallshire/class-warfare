@@ -134,10 +134,13 @@ typedef struct {
 
 #define SPARKS 8            // the host's bullets after the game's, for the sparks of hits
 #define BLASTS 4            // hits a tick that make sparks
+#define BLAST_HIT 0         // a shell's hit
+#define BLAST_BOMB 1        // the Ministry's
+#define BLAST_WRECK 2       // a tank destroyed by a shell
 
 typedef struct {
     int x, y;               // where, in pixels
-    int big;                // the robot's last
+    int big;                // BLAST_HIT, BLAST_BOMB or BLAST_WRECK
 } blast_t;
 
 static unsigned char walls[COLS * ROWS];
@@ -561,7 +564,7 @@ static void within(int x, int y, int radius, int *px, int *py) {
 
 static void bomb(int x, int y) {
     body_t *body;
-    int i, dx, dy;
+    int i, dx, dy, killed = 0;
     for (i = 0; i < body_count; i++) {
         body = &bodies[i];
         dx = (body->x16 >> 4) - x;
@@ -573,13 +576,14 @@ static void bomb(int x, int y) {
             if (body->health <= 0) {
                 body->health = 0;
                 body->alive = 0;
+                killed = 1;
             }
         }
     }
     if (displaying && blast_count < BLASTS) {
         blasts[blast_count].x = x;
         blasts[blast_count].y = y;
-        blasts[blast_count].big = 1;
+        blasts[blast_count].big = killed ? BLAST_WRECK : BLAST_BOMB;
         blast_count++;
     }
 }
@@ -716,7 +720,7 @@ static mp_obj_t cw_step(void) {
             if (displaying && blast_count < BLASTS) {
                 blasts[blast_count].x = bullet->x16 >> 4;
                 blasts[blast_count].y = bullet->y16 >> 4;
-                blasts[blast_count].big = !body->alive;
+                blasts[blast_count].big = body->alive ? BLAST_HIT : BLAST_WRECK;
                 blast_count++;
             }
         }
@@ -765,13 +769,17 @@ static void check(int status) {
     }
 }
 
-// Sparks: 8 ways round, turned by a little for each hit, out this many pixels in this many fields
+// Sparks: 8 ways round, turned by a little for each hit, out this many pixels in this many fields. A tank destroyed
+// throws more, further: the crosshairs' dots too, while the Ministry has no operation to show with them, in every
+// colour
 #define SPARK_REACH 12
 #define SPARK_FIELDS 24
-#define BIG_SPARK_REACH 24
-#define BIG_SPARK_FIELDS 48
+#define BOMB_SPARK_REACH 24
+#define BOMB_SPARK_FIELDS 48
+#define WRECK_SPARK_REACH 40
+#define WRECK_SPARK_FIELDS 64
 
-static struct bs_target entries[MAX_BULLETS * 2 + BLASTS * SPARKS * 2 + CROSS_DOTS];
+static struct bs_target entries[MAX_BULLETS * 2 + BLASTS * (SPARKS + CROSS_DOTS) * 2 + CROSS_DOTS];
 
 static int clamp_int(int value, int low, int high) {
     return value < low ? low : value > high ? high : value;
@@ -812,7 +820,7 @@ static void send_places(int flags, int jump) {
     struct bs_target targets[MAX_BODIES];
     bullet_t *bullet;
     blast_t *blast;
-    int i, k, count, sparks, reach, fields, turn, x, y, sound = -1;
+    int i, k, count, sparks, reach, fields, turn, x, y, wreck, sound = -1;
 
     // The robots, a dead one shown until the bullet that killed it gets there
     for (i = 0; i < body_count; i++) {
@@ -850,22 +858,30 @@ static void send_places(int flags, int jump) {
     // vanish
     for (i = 0; i < due_count; i++) {
         blast = &due_blasts[i];
-        sparks = SPARKS;
-        reach = blast->big ? BIG_SPARK_REACH : SPARK_REACH;
-        fields = blast->big ? BIG_SPARK_FIELDS : SPARK_FIELDS;
+        wreck = blast->big == BLAST_WRECK;
+        sparks = wreck && ministry.phase == MINISTRY_NONE && shown_phase == MINISTRY_NONE
+            ? SPARKS + CROSS_DOTS : SPARKS;
+        reach = wreck ? WRECK_SPARK_REACH : blast->big ? BOMB_SPARK_REACH : SPARK_REACH;
+        fields = wreck ? WRECK_SPARK_FIELDS : blast->big ? BOMB_SPARK_FIELDS : SPARK_FIELDS;
         turn = (blast->x * 7 + blast->y * 13) & 31;
-        k = blast->big ? BS_SOUND_BOOM : BS_SOUND_HIT;
+        k = wreck ? BS_SOUND_WRECK : blast->big ? BS_SOUND_BOOM : BS_SOUND_HIT;
         sound = sound > k ? sound : k;
         for (k = 0; k < sparks; k++) {
             int heading = turn + k * 256 / sparks;
             int distance = reach - (k % 3) * reach / 4;
-            int slot = MAX_BULLETS + next_spark;
-            next_spark = (next_spark + 1) % SPARKS;
+            int colour = wreck ? 1 + k % 3 : k % 2 ? 1 : 2;
+            int slot;
+            if (k < SPARKS) {
+                slot = MAX_BULLETS + next_spark;
+                next_spark = (next_spark + 1) % SPARKS;
+            } else {
+                slot = MAX_BULLETS + SPARKS + k - SPARKS;     // a crosshair's dot
+            }
             x = blast->x - 1;
             y = blast->y - 1;
-            bullet_entry(&count, slot, x, y, k % 2 ? 1 : 2, 1, 1, 0);
+            bullet_entry(&count, slot, x, y, colour, 1, 1, 0);
             bullet_entry(&count, slot, x + cos16(heading) * distance / 16, y - sin16(heading) * distance / 16,
-                         k % 2 ? 1 : 2, fields, 0, 1);
+                         colour, k < SPARKS ? fields : fields - (k % 4) * 8, 0, 1);
         }
     }
     // The Ministry's crosshairs: hovering while it warns, in two colours by turns; then still, flashing on and off
@@ -897,7 +913,7 @@ static void send_places(int flags, int jump) {
     if (count) {
         check(bs_bullets(entries, count, 0));
     }
-    // And the tick's weightiest sound: a tank destroyed, a hit, or a shot, as they are drawn
+    // And the tick's weightiest sound: a tank destroyed, a bomb, a hit, or a shot, as they are drawn
     if (sound >= 0) {
         check(bs_sound(sound));
     }

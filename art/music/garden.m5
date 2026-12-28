@@ -1,54 +1,91 @@
 # The Walled Garden's music: a stroll in the park, as a light orchestra of the early 1960s might have played it for
-# the radio, bright piano over a two-beat bass, brushes and a swinging ride: amusingly out of place among the tanks.
-# Original; F major, swung (a beat's two halves 8 and 4 steps of 12).
+# the radio: a bright piano, doubled by a glockenspiel and echoed by a vibraphone, over a two-beat bass, string pads,
+# a brass section that punches and then takes the bridge, a whistler who can't help joining in, and a kick, brushes
+# and a swinging ride: amusingly out of place among the tanks. Original; F major, swung (a beat's two halves 8 and 4
+# steps of 12). All 16 of the board's channels.
 #
-#   I    four bars of vamp, the piano sliding in
-#   A    the tune: up and back, a chromatic slide down in bar 6
-#   A2   again, ending at home
-#   B    the bridge: walking bass, strings, a corny run up to the tune
-#   then A2 again, and round from A
+#   I    four bars of vamp, the strings swelling, the piano sliding in
+#   A    the tune: up and back, a chromatic slide down in bar 6; the brass's punches
+#   A2   again, ending at home, the whistler with it an octave up
+#   B    the bridge: the brass with the tune, a walking bass, the piano's run up to
+#   A3   the tune again, everyone; then round from A
 
-piece garden: tempo=126 steps=12 time=4/4 level=-2
-voices: lead c1 c2 c3 bass strings ride(fixed) brush(fixed)
+piece garden: tempo=126 steps=12 time=4/4 level=0
+voices: lead glock=lead(+12 v-11 @glock pR1) echo=lead(>12 v-13 @vibes pR) c1 c2 c3 bass st1 st2 st3=st1(k3 pL v-2) br1 br2 whistle(+12) kick(fixed) ride(fixed) brush(fixed)
 
 pattern I:
   lead: @piano pL1 v0 r1 | r1 | r1 | r2 o5 c%8 o4 b%4 b-%8 a%4 |
-  c1: @comp pL2 v-4 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 |
-  c2: @comp pC v-4 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 e4 r4 e4 |
-  c3: @comp pR2 v-4 o5 r4 f4 r4 f4 | r4 f+4 r4 f+4 | r4 f4 r4 g4 | r4 g4 r4 g4 |
+  c1: @comp pL2 v-3 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 |
+  c2: @comp pC v-3 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 e4 r4 e4 |
+  c3: @comp pR2 v-3 o5 r4 f4 r4 f4 | r4 f+4 r4 f+4 | r4 f4 r4 g4 | r4 g4 r4 g4 |
   bass: @pizz pC v0 o2 f2 c2 | d2 o1 a2 | o2 g2 c2 | c2 o1 g2 |
-  strings: @strings pR1 v-6 r1 | r1 | r1 | r1 |
-  ride: @ride pR2 o3 [v-8 c4 v-16 c%8 v-12 c%4]8 |
-  brush: @brush pC o4 [v-30 r4 v-8 c4]8 |
+  st1: @strings pR1 v-4 o5 c1 | c1 | d2 e2 | e1 |
+  st2: @strings pC v-4 o4 a1 | a1 | b-1 | b-1 |
+  br1: @brass pL2 v-1 r1 | r1 | r1 | r1 |
+  br2: @brass pR2 v-3 r1 | r1 | r1 | r1 |
+  whistle: @whistle pR1 v0 r1 | r1 | r1 | r1 |
+  kick: @kick pC v-2 o2 [c4 r4 r2]4 |
+  ride: @ride pR2 o3 [v-6 c4 v-14 c%8 v-10 c%4]8 |
+  brush: @brush pL2 o4 [v-30 r4 v-4 c4]8 |
 
 pattern A:
   lead: @piano pL1 v0 o5 c%8 f%4 a4 r%8 g%4 a4 | o6 c4 o5 a4 f2 | o5 g%8 a%4 b-%8 a%4 g%8 f%4 e%8 g%4 | o5 f4 r4 r%8 c%4 d%8 e%4 | o5 f%8 a%4 o6 c4 e-4 o5 a4 | o6 d2 d-2 | o6 c%8 o5 a%4 f4 f+%8 a%4 o6 c4 | o5 b-4 g4 a%8 g%4 e4 |
-  c1: @comp pL2 v-4 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 |
-  c2: @comp pC v-4 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d-4 | r4 c4 r4 c4 | r4 d4 r4 e4 |
-  c3: @comp pR2 v-4 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 | r4 e-4 r4 e-4 | r4 f4 r4 f4 | r4 f4 r4 f+4 | r4 f4 r4 g4 |
+  c1: @comp pL2 v-3 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 |
+  c2: @comp pC v-3 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d-4 | r4 c4 r4 c4 | r4 d4 r4 e4 |
+  c3: @comp pR2 v-3 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 | r4 e-4 r4 e-4 | r4 f4 r4 f4 | r4 f4 r4 f+4 | r4 f4 r4 g4 |
   bass: @pizz pC v0 o2 f2 c2 | f2 a4 f+4 | g2 c2 | f2 c4 e4 | f2 e-2 | d2 d-2 | c2 d2 | g2 c2 |
-  strings: @strings pR1 v-6 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r1 |
-  ride: @ride pR2 o3 [v-8 c4 v-16 c%8 v-12 c%4]16 |
-  brush: @brush pC o4 [v-30 r4 v-8 c4]16 |
+  st1: @strings pR1 v-4 o5 c1 | c1 | d2 e2 | c1 | e-1 | d2 d-2 | c2 c2 | d2 e2 |
+  st2: @strings pC v-4 o4 a1 | a1 | b-1 | a1 | a1 | f1 | a2 f+2 | b-1 |
+  br1: @brass pL2 v-1 r1 | r1 | r1 | r4 o5 c4 r2 | r1 | r4 o5 f4 r4 f4 | r1 | r2 o5 e2 |
+  br2: @brass pR2 v-3 r1 | r1 | r1 | r4 o4 a4 r2 | r1 | r4 o5 d4 r4 d-4 | r1 | r2 o4 b-2 |
+  whistle: @whistle pR1 v0 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r1 |
+  kick: @kick pC v-2 o2 [c4 r4]16 |
+  ride: @ride pR2 o3 [v-6 c4 v-14 c%8 v-10 c%4]16 |
+  brush: @brush pL2 o4 [v-30 r4 v-4 c4]16 |
 
 pattern A2:
   lead: @piano pL1 v0 o5 c%8 f%4 a4 r%8 g%4 a4 | o6 c4 o5 a4 f2 | o5 g%8 a%4 b-%8 a%4 g%8 f%4 e%8 g%4 | o5 f4 r4 r%8 c%4 d%8 e%4 | o5 f%8 a%4 o6 c4 e-4 o5 a4 | o6 d2 d-2 | o5 g%8 a%4 b-%8 o6 d%4 c%8 o5 b-%4 g%8 e%4 | o5 f4 r4 r2 |
-  c1: @comp pL2 v-4 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 |
-  c2: @comp pC v-4 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d-4 | r4 d4 r4 e4 | r4 c4 r4 c4 |
-  c3: @comp pR2 v-4 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 | r4 e-4 r4 e-4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 |
+  c1: @comp pL2 v-3 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 |
+  c2: @comp pC v-3 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d-4 | r4 d4 r4 e4 | r4 c4 r4 c4 |
+  c3: @comp pR2 v-3 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 | r4 e-4 r4 e-4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 |
   bass: @pizz pC v0 o2 f2 c2 | f2 a4 f+4 | g2 c2 | f2 c4 e4 | f2 e-2 | d2 d-2 | g2 c2 | f2 c4 o1 a4 |
-  strings: @strings pR1 v-6 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r1 |
-  ride: @ride pR2 o3 [v-8 c4 v-16 c%8 v-12 c%4]16 |
-  brush: @brush pC o4 [v-30 r4 v-8 c4]16 |
+  st1: @strings pR1 v-4 o5 c1 | c1 | d2 e2 | c1 | e-1 | d2 d-2 | d2 e2 | c1 |
+  st2: @strings pC v-4 o4 a1 | a1 | b-1 | a1 | a1 | f1 | b-1 | a1 |
+  br1: @brass pL2 v-1 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r4 o5 a4 r2 |
+  br2: @brass pR2 v-3 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r4 o5 f4 r2 |
+  whistle: @whistle pR1 v0 o5 c%8 f%4 a4 r%8 g%4 a4 | o6 c4 o5 a4 f2 | o5 g%8 a%4 b-%8 a%4 g%8 f%4 e%8 g%4 | o5 f4 r4 r%8 c%4 d%8 e%4 | o5 f%8 a%4 o6 c4 e-4 o5 a4 | o6 d2 d-2 | o5 g%8 a%4 b-%8 o6 d%4 c%8 o5 b-%4 g%8 e%4 | o5 f4 r4 r2 |
+  kick: @kick pC v-2 o2 [c4 r4]16 |
+  ride: @ride pR2 o3 [v-6 c4 v-14 c%8 v-10 c%4]16 |
+  brush: @brush pL2 o4 [v-30 r4 v-4 c4]16 |
 
 pattern B:
-  lead: @piano pL1 v0 o5 d2 f%8 d%4 o4 b-4 | o5 c%8 d%4 c%8 o4 b-%4 a2 | o5 c2 o4 a%8 o5 c%4 f4 | o5 e%8 f%4 e%8 d%4 c2 | o5 d2 o4 b%8 o5 d%4 g4 | o5 f%8 g%4 f%8 e%4 d2 | o5 e2 g%8 e%4 c4 | o5 d%8 e%4 f%8 g%4 a%8 b-%4 o6 c%8 o5 b-%4 |
-  c1: @comp pL2 v-6 o4 r4 b-4 r4 b-4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b4 r4 b4 | r4 b4 r4 b4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 |
-  c2: @comp pC v-6 o5 r4 d4 r4 d4 | r4 d4 r4 d4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d4 | r4 d4 r4 d4 | r4 e4 r4 e4 | r4 e4 r4 e4 |
-  c3: @comp pR2 v-6 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 g4 r4 g4 | r4 g4 r4 g4 |
+  lead: @piano pL1 v0 r1 | r1 | r1 | r1 | r1 | r1 | r1 | o5 d%8 e%4 f%8 g%4 a%8 b-%4 o6 c%8 o5 b-%4 |
+  c1: @comp pL2 v-3 o4 r4 b-4 r4 b-4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b4 r4 b4 | r4 b4 r4 b4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 |
+  c2: @comp pC v-3 o5 r4 d4 r4 d4 | r4 d4 r4 d4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d4 | r4 d4 r4 d4 | r4 e4 r4 e4 | r4 e4 r4 e4 |
+  c3: @comp pR2 v-3 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 f4 | r4 g4 r4 g4 | r4 g4 r4 g4 |
   bass: @pizz pC v0 o1 b-4 o2 d4 f4 d4 | o1 b-4 o2 c4 d4 e4 | f4 e4 d4 c4 | o1 a4 o2 c4 f4 f+4 | g4 b4 o3 d4 o2 b4 | g4 f4 e4 d4 | c4 e4 g4 e4 | c4 g4 c4 e4 |
-  strings: @strings pR1 v-6 o4 f1 | f1 | a1 | a1 | b1 | b1 | b-1 | b-1 |
-  ride: @ride pR2 o3 [v-8 c4 v-16 c%8 v-12 c%4]16 |
-  brush: @brush pC o4 [v-30 r4 v-8 c4]16 |
+  st1: @strings pR1 v-6 o5 d1 | d1 | c1 | c1 | d1 | d1 | e1 | e1 |
+  st2: @strings pC v-6 o4 b-1 | b-1 | a1 | a1 | b1 | b1 | b-1 | g1 |
+  br1: @brass pL2 v0 o5 d2 f%8 d%4 o4 b-4 | o5 c%8 d%4 c%8 o4 b-%4 a2 | o5 c2 o4 a%8 o5 c%4 f4 | o5 e%8 f%4 e%8 d%4 c2 | o5 d2 o4 b%8 o5 d%4 g4 | o5 f%8 g%4 f%8 e%4 d2 | o5 e2 g%8 e%4 c4 | r1 |
+  br2: @brass pR2 v-4 o4 f1 | f1 | f1 | f1 | f1 | f1 | e1 | e1 |
+  whistle: @whistle pR1 v0 r1 | r1 | r1 | r1 | r1 | r1 | r1 | r1 |
+  kick: @kick pC v-2 o2 [c4 r4]16 |
+  ride: @ride pR2 o3 [v-6 c4 v-14 c%8 v-10 c%4]16 |
+  brush: @brush pL2 o4 [v-30 r4 v-4 c4]16 |
 
-order: I A A2 B A2 | loop 2
+pattern A3:
+  lead: @piano pL1 v0 o5 c%8 f%4 a4 r%8 g%4 a4 | o6 c4 o5 a4 f2 | o5 g%8 a%4 b-%8 a%4 g%8 f%4 e%8 g%4 | o5 f4 r4 r%8 c%4 d%8 e%4 | o5 f%8 a%4 o6 c4 e-4 o5 a4 | o6 d2 d-2 | o5 g%8 a%4 b-%8 o6 d%4 c%8 o5 b-%4 g%8 e%4 | o5 f4 r4 r2 |
+  c1: @comp pL2 v-3 o4 r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 | r4 a4 r4 a4 | r4 b-4 r4 b-4 | r4 b-4 r4 b-4 | r4 a4 r4 a4 |
+  c2: @comp pC v-3 o5 r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 e4 | r4 c4 r4 c4 | r4 c4 r4 c4 | r4 d4 r4 d-4 | r4 d4 r4 e4 | r4 c4 r4 c4 |
+  c3: @comp pR2 v-3 o5 r4 f4 r4 f4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 | r4 e-4 r4 e-4 | r4 f4 r4 f4 | r4 f4 r4 g4 | r4 f4 r4 f4 |
+  bass: @pizz pC v0 o2 f2 c2 | f2 a4 f+4 | g2 c2 | f2 c4 e4 | f2 e-2 | d2 d-2 | g2 c2 | f2 c4 o1 a4 |
+  st1: @strings pR1 v-4 o5 c1 | c1 | d2 e2 | c1 | e-1 | d2 d-2 | d2 e2 | c1 |
+  st2: @strings pC v-4 o4 a1 | a1 | b-1 | a1 | a1 | f1 | b-1 | a1 |
+  br1: @brass pL2 v-1 r1 | r1 | r1 | r4 o5 c4 r2 | r1 | r4 o5 f4 r4 f4 | r2 o5 e2 | r4 o5 a4 r2 |
+  br2: @brass pR2 v-3 r1 | r1 | r1 | r4 o4 a4 r2 | r1 | r4 o5 d4 r4 d-4 | r2 o4 b-2 | r4 o5 f4 r2 |
+  whistle: @whistle pR1 v0 o5 c%8 f%4 a4 r%8 g%4 a4 | o6 c4 o5 a4 f2 | o5 g%8 a%4 b-%8 a%4 g%8 f%4 e%8 g%4 | o5 f4 r4 r%8 c%4 d%8 e%4 | o5 f%8 a%4 o6 c4 e-4 o5 a4 | o6 d2 d-2 | o5 g%8 a%4 b-%8 o6 d%4 c%8 o5 b-%4 g%8 e%4 | o5 f4 r4 r2 |
+  kick: @kick pC v-2 o2 [c4 r4]16 |
+  ride: @ride pR2 o3 [v-6 c4 v-14 c%8 v-10 c%4]16 |
+  brush: @brush pL2 o4 [v-30 r4 v-4 c4]16 |
+
+order: I A A2 B A3 | loop 2

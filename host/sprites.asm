@@ -3117,14 +3117,21 @@ hud_x = &84
 \   3 quiet: the effect, the siren and the engines stopped (when the tanks stop)
 \   4 all sound off, as quiet but for the siren's being wanted, until 5, all sound on again (as it is to begin with)
 \   6 the siren, wailing on tone channel 0, which the engines give up, until 7, the siren stopped
+\   8 a tank destroyed by a shell: the wreck, a roar falling from a crash to a rumble, white noise clocked by tone
+\     channel 2 (silent itself, the engines giving it up meanwhile) as its pitch falls; nothing cuts it short
 SOUND_QUIET = 3
 SOUND_OFF = 4
 SOUND_ON = 5
 SOUND_SIREN = 6
 SOUND_SIREN_OFF = 7
+SOUND_WRECK = 8
 .sound
     LDY #5
     LDA (block), Y
+    CMP #SOUND_WRECK
+    BNE sound_not_wreck
+    JMP wreck_start
+.sound_not_wreck
     CMP #SOUND_QUIET
     BCS sound_not_effect
     JMP sound_effect
@@ -3266,6 +3273,11 @@ SIREN_LOUD = 2                          \ its attenuation
     BNE sound_field_on
     RTS
 .sound_field_on
+    LDA wreck
+    BEQ sound_field_effect
+    JSR wreck_field
+    JMP sound_field_engines
+.sound_field_effect
     LDA fx_weight
     BEQ sound_field_engines
     DEC fx_wait
@@ -3322,12 +3334,119 @@ SIREN_LOUD = 2                          \ its attenuation
     BPL sounds_off_still
     LDA #0
     STA fx_weight
+    STA wreck
     LDA #&FF
     STA fx_control
     JSR chip_write
     JSR engines_off
     PLP
     RTS
+
+\ The wreck. wreck_start: with sound on, the roar begun, loud, weightier than any effect, channel 2 taken
+WRECK_FIELDS = 120                      \ its length
+WRECK_PERIOD = 24                       \ channel 2's period to begin with: a crash; it grows by a sixteenth a field
+.wreck_start
+    LDX snd_on
+    BEQ wreck_done
+    PHP
+    SEI
+    LDA #4
+    STA fx_weight
+    LDA #WRECK_FIELDS
+    STA wreck
+    LDA #WRECK_PERIOD
+    STA wreck_period
+    LDA #0
+    STA wreck_period + 1
+    LDA #&FF                    \ channel 2 from its engine, silent
+    STA eng_tank + 2
+    STA eng_vol + 2
+    STA fx_control              \ the noise's control written afresh by the next effect
+    INC eng_choose
+    LDA #&DF
+    JSR chip_write
+    JSR wreck_pitch
+    LDA #&E7                    \ white noise, at channel 2's rate
+    JSR chip_write
+    LDA #&F0                    \ loudest
+    JSR chip_write
+    PLP
+.wreck_done
+    RTS
+
+\ wreck_field: each field, with interrupts off, while the wreck roars: channel 2's pitch lower, the noise quieter,
+\ rumbling; at the end, the noise silent and channel 2 the engines' again
+.wreck_field
+    DEC wreck
+    BEQ wreck_end
+    LDA wreck_period            \ the period, plus a sixteenth and 1, to 1023 at most
+    STA wreck_step
+    LDA wreck_period + 1
+    STA wreck_step + 1
+    LDX #4
+.wreck_sixteenth
+    LSR wreck_step + 1
+    ROR wreck_step
+    DEX
+    BNE wreck_sixteenth
+    SEC
+    LDA wreck_period
+    ADC wreck_step
+    STA wreck_period
+    LDA wreck_period + 1
+    ADC wreck_step + 1
+    STA wreck_period + 1
+    CMP #4
+    BCC wreck_lower
+    LDA #3
+    STA wreck_period + 1
+    LDA #&FF
+    STA wreck_period
+.wreck_lower
+    JSR wreck_pitch
+    LDA #WRECK_FIELDS           \ the attenuation: a step each 8 fields gone, and a rumble, a step more on every
+    SEC                         \ third field
+    SBC wreck
+    LSR A
+    LSR A
+    LSR A
+    STA wreck_step
+    LDA wreck
+    AND #3
+    BNE wreck_level
+    INC wreck_step
+.wreck_level
+    LDA wreck_step
+    CMP #16
+    BCC wreck_write
+    LDA #15
+.wreck_write
+    ORA #&F0
+    JMP chip_write
+.wreck_end
+    LDA #0
+    STA fx_weight
+    LDA #&FF
+    JSR chip_write
+    INC eng_choose
+    RTS
+
+\ wreck_pitch: channel 2's period, wreck_period, to the chip: 1 10 0 and its low 4 bits, then its high 6
+.wreck_pitch
+    LDA wreck_period
+    AND #15
+    ORA #&C0
+    JSR chip_write
+    LDA wreck_period + 1
+    STA wreck_step + 1
+    LDA wreck_period
+    LDX #4
+.wreck_pitch_high
+    LSR wreck_step + 1
+    ROR A
+    DEX
+    BNE wreck_pitch_high
+    JMP chip_write
 
 \ sound_init: nothing playing, no tank moving
 .sound_init
@@ -3351,6 +3470,9 @@ SIREN_LOUD = 2                          \ its attenuation
 .fx_wait        EQUB 0                  \ fields to its next step
 .fx_control     EQUB &FF                \ the noise's control as written, or &FF
 .snd_on         EQUB 1                  \ sound on at all
+.wreck          EQUB 0                  \ fields left of the wreck's roar, 0 if none
+.wreck_period   EQUW 0                  \ channel 2's period meanwhile
+.wreck_step     EQUW 0
 .siren          EQUB 0                  \ the siren wanted
 .siren_period   EQUB SIREN_LOW
 .siren_step     EQUB 0
@@ -3433,11 +3555,8 @@ ENGINES = 3
     STA eng_worst
     LDY #0
 .engine_channel_age
-    CPY #0                      \ channel 0 the siren's while it wails
-    BNE engine_channel_open
-    LDA siren
+    JSR channel_taken           \ channel 0 the siren's while it wails, 2 the wreck's while it roars
     BNE engine_channel_next
-.engine_channel_open
     LDA #&FF                    \ a free channel is stalest of all
     LDX eng_tank, Y
     BMI engine_channel_aged
@@ -3479,11 +3598,8 @@ ENGINES = 3
 .engine_assigned
     LDY #0                      \ each channel's volume
 .engine_volume
-    CPY #0
-    BNE engine_volume_open
-    LDA siren
+    JSR channel_taken
     BNE engine_volume_next
-.engine_volume_open
     LDA #15
     LDX eng_tank, Y
     BMI engine_set
@@ -3530,6 +3646,21 @@ ENGINES = 3
     INY
     CPY #ENGINES
     BNE engine_volume
+    RTS
+
+\ channel_taken: Y a tone channel: not equal (Z clear) if the siren or the wreck has it. X and Y kept.
+.channel_taken
+    CPY #0
+    BNE channel_taken_2
+    LDA siren
+    RTS
+.channel_taken_2
+    CPY #2
+    BNE channel_taken_not
+    LDA wreck
+    RTS
+.channel_taken_not
+    LDA #0
     RTS
 
 \ engines_off: every engine silenced, and its channel free

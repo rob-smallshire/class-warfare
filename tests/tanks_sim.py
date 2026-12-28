@@ -450,6 +450,30 @@ def main():
     fields(10)
     check(noise(chip) == expected_noise(script("fx_shot")), "and on again, it plays")
 
+    # The wreck: white noise clocked by channel 2 (&E7), loud at first, channel 2 silent and its period growing to
+    # the longest, the noise fading, and the end silent; a shot meanwhile cuts nothing short
+    chip.clear()
+    host.call(CALL_SOUND, [8])
+    fields(10)
+    host.call(CALL_SOUND, [0])
+    fields(130)
+    writes = list(chip)
+    check(0xE7 in writes and 0xDF in writes and writes.index(0xDF) < writes.index(0xE7),
+          f"the wreck: channel 2 silenced, white noise at its rate: {[hex(b) for b in writes[:8]]}")
+    check(noise(writes)[:1] == [0xE7], f"and a shot meanwhile doesn't cut it short: {[hex(b) for b in noise(writes)[:4]]}")
+    periods, low = [], None
+    for byte in writes:
+        if byte & 0xF0 == 0xC0:
+            low = byte & 15
+        elif low is not None and not byte & 0x80:
+            periods.append(low | byte << 4)
+            low = None
+    check(len(periods) > 100 and periods == sorted(periods) and periods[0] == 24 and periods[-1] == 1023,
+          f"its pitch falling to the lowest: {periods[:4]} ... {periods[-2:]}")
+    levels = [byte & 15 for byte in writes if byte & 0xF0 == 0xF0]
+    check(levels[0] == 0 and levels[-1] == 15 and max(levels[:40]) < 8, f"loud, then fading away: {levels[:12]} ...")
+    check(writes[-1] == 0xFF or 0xFF in writes[-40:], "and silent at the end")
+
     # Engines: tank 0 driving gets a channel at its pitch, and chugs; arrived, with no target since (the 32016 slow),
     # it runs on; stopped by a target where it is, it fades, and the channel is freed
     host.targets([(0, 40, 40, 0, 0, 1, 0)])

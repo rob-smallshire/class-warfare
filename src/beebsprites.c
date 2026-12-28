@@ -418,7 +418,7 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more) 
 
 int bs_sound(int sound) {
     unsigned char block[1];
-    if (sound < 0 || sound > BS_SOUND_SIREN_OFF) {
+    if (sound < 0 || sound > BS_SOUND_WRECK) {
         return BS_ERANGE;
     }
     block[0] = sound;
