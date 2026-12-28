@@ -212,6 +212,20 @@ def main():
         shots += [b | (0x80 if x & 0x100 else 0), x & 0xFF, y, 1 + b % 3, dx & 0xFF, (dx >> 8) & 0xFF, dy & 0xFF,
                   (dy >> 8) & 0xFF]
     host.call(CALL_FIRE, [12] + shots)
+    host.field()                    # a frame every two fields
+    host.field()
+    main_memory, labels = host.memory.main, host.labels
+
+    def word(low, high, b):
+        return main_memory[labels[low] + 6 + b] | main_memory[labels[high] + 6 + b] << 8
+
+    far = 0
+    for b in range(12):
+        x, y = 20 + b * 20, 10 + b * 15
+        far = max(far, abs(word("x16_lo", "x16_hi", b) - x * 16), abs(word("y16_lo", "y16_hi", b) - y * 16))
+    check(far <= 6 * 24, f"bullets fired: each where it was fired from, flying on ({far} sixteenths away at most)")
+    drawn = sum(main_memory[labels["b_drawn"] + b] != 0 for b in range(12))
+    check(drawn == 12, f"bullets fired: all drawn ({drawn} of 12)")
     for tick in range(10):
         for t, s in tanks.items():
             s[3] = (s[3] + 1) % 64

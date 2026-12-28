@@ -55,6 +55,18 @@ PALETTE = (0, 1, 3, 6)          # black, red, yellow, cyan
 WALL_COLOUR = 3
 
 
+# Each design facing north, as four characters (top left, top right, bottom left, bottom right) for the scores:
+# tools/tank-shapes.py's pictures at hull and turret angle 16, the ink pixels, centred up and down
+ICONS = (
+    (1, 1, 3, 7, 15, 15, 13, 9, 128, 128, 192, 224, 240, 240, 176, 144,
+     11, 11, 9, 12, 15, 15, 15, 0, 208, 208, 144, 48, 240, 240, 240, 0),
+    (0, 0, 1, 1, 61, 61, 57, 59, 0, 0, 128, 128, 188, 188, 156, 220,
+     59, 59, 59, 56, 63, 0, 0, 0, 220, 220, 220, 28, 252, 0, 0, 0),
+)
+ICON_CODE = 224                 # the characters for the scores, made once the walls' are on the screen: the icons,
+BAR_CODE = 232                  # 4 a design, then the health bar's whole 8 pixels and its left 4
+
+
 def colours(index):
     """Robot INDEX's design, ink and contrast"""
     return index // 3, 1 + index % 3, 0
@@ -272,19 +284,30 @@ class Screen:
                 code = codes.get(key)
                 if code is None:
                     code = 224 + len(codes)
-                    if code > 253:
+                    if code > 255:
                         raise ValueError("too many kinds of wall cell")
                     codes[key] = code
                     beeb.vdu(23, code, *rows)
                 out.append(code)
         beeb.vdu(*out)
-        # The health bars' characters: 254 a whole 8 pixels, 255 the left 4
-        beeb.vdu(23, 254, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 23, 255, 0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0, 0)
+        # The scores' characters, over the walls' (a character on the screen stays as it was drawn)
+        out = []
+        for design, icon in enumerate(ICONS):
+            for i in range(4):
+                out += [23, ICON_CODE + design * 4 + i] + list(icon[i * 8:i * 8 + 8])
+        out += [23, BAR_CODE, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 23, BAR_CODE + 1, 0, 0xF0, 0xF0, 0xF0, 0xF0, 0xF0, 0, 0]
+        beeb.vdu(*out)
 
     def draw_title(self):
+        # The title, and each robot's tank, as it looks facing north, by where its health will be
         out = [17, WALL_COLOUR]
         for row, text in ((1, " CLASS"), (2, "WARFARE")):
             out += [31, 32, row] + [ord(ch) for ch in text]
+        for body in self.game.bodies:
+            design, ink, contrast = colours(body.index)
+            code = ICON_CODE + design * 4
+            row = 4 + body.index * 4
+            out += [17, ink, 31, 32, row + 1, code, code + 1, 31, 32, row + 2, code + 2, code + 3]
         beeb.vdu(*out)
 
     def draw_scores(self, tick):
@@ -295,12 +318,12 @@ class Screen:
             for body in self.game.bodies:
                 ink = colours(body.index)[1]
                 alive, health = scores[body.index]
-                row = 5 + body.index * 4
+                row = 4 + body.index * 4
                 name = body.name if alive else body.name[:7] + "x"
                 out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-8s" % name[:8]]
-                halves = (health * 16 + 99) // 100
-                bar = [254] * (halves // 2) + [255] * (halves % 2)
-                out += [31, 32, row + 1] + bar + [32] * (8 - len(bar))
+                halves = (health * 12 + 99) // 100        # 6 characters beside the tank
+                bar = [BAR_CODE] * (halves // 2) + [BAR_CODE + 1] * (halves % 2)
+                out += [31, 34, row + 1] + bar + [32] * (6 - len(bar))
         beeb.vdu(*out)
 
     def finish(self):

@@ -568,6 +568,7 @@ ORG &8000
     INY
     LDA (block), Y
     STA new_frame           \ the colour
+    JSR sixteenths          \ first: the steps are over new_x and new_y
     INY
     LDA (block), Y
     STA step_x_lo
@@ -582,7 +583,6 @@ ORG &8000
     STA step_y_hi
     INY
     STY entry_y
-    JSR sixteenths
     LDX sprite
     PHP
     SEI
