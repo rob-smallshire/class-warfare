@@ -5,8 +5,8 @@
         [--at 20 --at 60] [-- -a maze -s 7] robots/tracker.py robots/sniper.py ...
 
 Uses panos-micropython's tools/panos-test.py (PANOS_MICROPYTHON_DIRPATH, ~/Code/panos-micropython by default) to make
-a hard disc with MicroPython, which must be built with beeb.sprites (make VARIANT=float
-BEEB_HOST_DIRPATH=~/Code/panos-beeb-host in its ports/panos), links it, and runs
+a hard disc with MicroPython, which must be built with the game's modules (make VARIANT=float
+USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-panos-classwar in its ports/panos), links it, and runs
 
     micropy classwar-py [options] robots.NAME-py ...
 

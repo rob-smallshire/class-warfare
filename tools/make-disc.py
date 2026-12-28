@@ -4,11 +4,12 @@
     PANOS_PCC=.../panos-pcc uv run --project ~/Code/panos-micropython python tools/make-disc.py
 
 The disc is Beebium's Panos disc (from its preset model-b-plus-32016-copro) with a directory ClassWar holding
-micropy, a MicroPython linked with the game's engine and beeb.sprites, the game as classwar-py and the robots in
-robots. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
+micropy, a MicroPython linked with the game's modules, cwengine and sprites; the game as classwar-py and, compiled to
+bytecode by mpy-cross from PyPI (through uvx), as classwar-mpy, which starts more than a minute sooner; and the
+robots in robots. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
 ~/Code/panos-micropython by default):
 
-    make VARIANT=float BEEB_HOST_DIRPATH=~/Code/panos-beeb-host USER_C_MODULES=~/Code/class-warfare/cmodules \
+    make VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules \
         BUILD=build-panos-classwar
 
 with the same PANOS_PCC, as the link uses that compiler's library. It is linked on emulated Panos, which takes a few
@@ -19,10 +20,13 @@ import argparse
 import importlib.util
 import os
 import shutil
+import subprocess
+import tempfile
 import zipfile
 from pathlib import Path
 
 GAME_DIRPATH = Path(__file__).resolve().parent.parent
+MPY_CROSS = "mpy-cross==1.29.0.post2"     # the MicroPython of the port, 1.29
 MICROPYTHON_DIRPATH = Path(os.environ.get("PANOS_MICROPYTHON_DIRPATH", Path.home() / "Code" / "panos-micropython"))
 
 
@@ -43,6 +47,15 @@ def put(directory, panos_name, data):
         if not path.exists():
             path.mkdir()
     (path / name).write_bytes(data)
+
+
+def bytecode(source_filepath):
+    """The source compiled by mpy-cross, named as the source for tracebacks"""
+    with tempfile.TemporaryDirectory() as temporary_dirpath:
+        output_filepath = Path(temporary_dirpath) / (source_filepath.stem + ".mpy")
+        subprocess.run(["uvx", "--from", MPY_CROSS, "mpy-cross", "-o", str(output_filepath), source_filepath.name],
+                       cwd=source_filepath.parent, check=True)
+        return output_filepath.read_bytes()
 
 
 def main():
@@ -75,6 +88,7 @@ def main():
         game.mkdir()
         put(game, "micropy-rif", program)
         put(game, "classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes())
+        put(game, "classwar-mpy", bytecode(GAME_DIRPATH / "classwar.py"))
         for robot_filepath in sorted((GAME_DIRPATH / "robots").glob("*.py")):
             put(game, f"robots.{robot_filepath.stem}-py", robot_filepath.read_bytes())
     print(f"make-disc: {out_dirpath / 'classwar.dat'}, with micropy of {len(program)} bytes")

@@ -1,7 +1,7 @@
 // cwengine: Class Warfare's engine, in C because MicroPython on the 32016 is too slow for it. The game (classwar.py)
 // keeps the robots, their turns and the screen's furniture; this keeps the arena, the robots' bodies and the
 // bullets, moves them, works out what a robot senses, and, when the game is drawn, tells the host's sprite code
-// (panos-beeb-host's beebsprites) where everything is each tick.
+// (src/beebsprites.c) where everything is each tick.
 //
 //   cwengine.reset(walls)                 a new battle: walls, 280 bytes, a row of 20 at a time, 1 for a wall
 //   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels; colour for its bullets
@@ -13,7 +13,7 @@
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
 //   cwengine.state(n) -> (alive, health, shots, hits)
 //   cwengine.alive() -> count
-//   cwengine.display(on)                  whether to send moves to the host (built with beeb.sprites only)
+//   cwengine.display(on)                  whether to send moves to the host (built with the sprites module only)
 //   cwengine.show()                       after a step: the robots' places to the host, as a tick, after at least
 //                                         MIN_FIELDS fields since the last
 //
@@ -24,7 +24,7 @@
 #include "py/runtime.h"
 #include "py/obj.h"
 
-#if MICROPY_PY_BEEB_SPRITES
+#if MICROPY_PY_SPRITES
 #include "beebsprites.h"
 #endif
 
@@ -79,7 +79,7 @@ static body_t bodies[MAX_BODIES];
 static int body_count;
 static bullet_t bullets[MAX_BULLETS];
 static int displaying;
-#if MICROPY_PY_BEEB_SPRITES
+#if MICROPY_PY_SPRITES
 static unsigned last_field;
 static int predicted = 4 * 16;
 #endif
@@ -336,7 +336,7 @@ static mp_obj_t cw_fire(mp_obj_t n_in) {
     bullet->dy16 = -s * BULLET_SPEED;
     body->gun = RELOAD;
     body->shots++;
-    #if MICROPY_PY_BEEB_SPRITES
+    #if MICROPY_PY_SPRITES
     if (displaying) {
         struct bs_shot shot;
         shot.bullet = slot;
@@ -403,7 +403,7 @@ static mp_obj_t cw_step(void) {
             }
         }
         bullet->owner = -1;
-        #if MICROPY_PY_BEEB_SPRITES
+        #if MICROPY_PY_SPRITES
         if (displaying) {
             struct bs_target gone;
             gone.sprite = i;
@@ -437,7 +437,7 @@ static mp_obj_t cw_alive(void) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(cw_alive_obj, cw_alive);
 
-#if MICROPY_PY_BEEB_SPRITES
+#if MICROPY_PY_SPRITES
 static void check(int status) {
     if (status < 0) {
         mp_raise_OSError(-status);
@@ -462,7 +462,7 @@ static void send_places(int flags, int jump) {
 #endif
 
 static mp_obj_t cw_display(mp_obj_t on_in) {
-    #if MICROPY_PY_BEEB_SPRITES
+    #if MICROPY_PY_SPRITES
     struct bs_status status;
     displaying = mp_obj_is_true(on_in);
     if (displaying) {
@@ -472,7 +472,7 @@ static mp_obj_t cw_display(mp_obj_t on_in) {
     }
     #else
     if (mp_obj_is_true(on_in)) {
-        mp_raise_ValueError(MP_ERROR_TEXT("built without beeb.sprites"));
+        mp_raise_ValueError(MP_ERROR_TEXT("built without sprites"));
     }
     #endif
     return mp_const_none;
@@ -480,7 +480,7 @@ static mp_obj_t cw_display(mp_obj_t on_in) {
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_display_obj, cw_display);
 
 static mp_obj_t cw_show(void) {
-    #if MICROPY_PY_BEEB_SPRITES
+    #if MICROPY_PY_SPRITES
     struct bs_status status;
     if (!displaying) {
         return mp_const_none;

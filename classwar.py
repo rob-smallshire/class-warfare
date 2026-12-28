@@ -1,5 +1,5 @@
 # Class Warfare: robots written as Python classes fight in an arena. The game runs on the 32016, in MicroPython on
-# Panos; the BBC Micro's 6502 draws it, through beeb.sprites, at 25 frames a second.
+# Panos; the BBC Micro's 6502 draws it, through the sprites module, at 25 frames a second.
 #
 #     micropy classwar-py spinner-py tracker-py ...       a robot from each file, one each time it is named
 #     micropy classwar-py +a maze +s 7 tracker-py ...      in the arena "maze", with the random seed 7
@@ -8,7 +8,7 @@
 # Panos takes words starting with - as options of its own, so on Panos the game's options start with +; on
 # other systems - does too.
 #
-# Without beeb.sprites (as in MicroPython on the host) the battle runs without drawing, and only the result is
+# Without the sprites module (as in MicroPython on the host) the battle runs without drawing, and only the result is
 # printed. See docs/robots.md for how to write a robot.
 
 import sys
@@ -17,9 +17,11 @@ import cwengine
 
 try:
     import beeb
-    from beeb import sprites
 except ImportError:
     beeb = None
+try:
+    import sprites              # cmodules/sprites: built for Panos only
+except ImportError:
     sprites = None
 
 CELL = 16                       # pixels a side of an arena cell
@@ -255,7 +257,7 @@ class Game:
 
 
 class Screen:
-    """The battle on the BBC Micro's screen, through beeb.sprites."""
+    """The battle on the BBC Micro's screen, through the sprites module."""
 
     def __init__(self, game):
         self.game = game
