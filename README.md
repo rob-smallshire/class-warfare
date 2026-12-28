@@ -2,7 +2,7 @@
 
 Robots written as Python classes fight in an arena. The game runs on the BBC Micro's 32016 second processor, in
 [MicroPython for Acorn Panos](https://github.com/rob-smallshire/panos-micropython); the BBC Micro itself, a B+,
-draws the battle at 25 frames a second with [panos-beeb-host](../panos-beeb-host)'s sprites, moving each robot
+draws the battle at 25 frames a second with the sprites of panos-beeb-host (not yet published), moving each robot
 smoothly between the places the game sends it a few times a second.
 
 Write a robot in the Panos editor ([docs/robots.md](docs/robots.md) says how), then:
