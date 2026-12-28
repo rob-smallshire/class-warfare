@@ -156,6 +156,7 @@ void bs_stop(void) {
     }
     started = 0;
     bh_vsync_stop();
+    bs_sound(BS_SOUND_QUIET);   /* the engines, which the field kept going, silent */
 }
 
 /* Send targets for tanks, or for bullets */
@@ -402,7 +403,7 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more) 
 
 int bs_sound(int sound) {
     unsigned char block[1];
-    if (sound < 0 || sound > BS_SOUND_BOOM) {
+    if (sound < 0 || sound > BS_SOUND_ON) {
         return BS_ERANGE;
     }
     block[0] = sound;

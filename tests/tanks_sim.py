@@ -40,6 +40,7 @@ class Memory:
     def __init__(self):
         self.main = bytearray(0x10000)
         self.shadow = bytearray(0x5000)
+        self.chip = []                  # the bytes written to the sound chip: the slow bus's, as its enable goes low
         self.mpu = None
         self.timer_start = 0
 
@@ -67,6 +68,8 @@ class Memory:
             return
         if address == 0xFE69:
             self.timer_start = self.mpu.processorCycles
+        if address == 0xFE40 and value == 0:
+            self.chip.append(self.main[0xFE4F])
         if self.is_shadow(address):
             self.shadow[address - 0x3000] = value
         else:
@@ -386,35 +389,94 @@ def main():
             host.call(CALL_PICTURE, call)
         return len(calls)
 
-    # Sounds: Planetoid's voices by OSWORD 7, each a channel word, flushed and synchronised, and three words; a
-    # weightier sound held against lighter ones for its fields
-    def sounds_played(sound):
-        host.os_calls.clear()
-        host.call(CALL_SOUND, [sound])
-        return [bytes(block[:8]) for name, a, block in host.os_calls if name == "OSWORD" and a == 7]
+    # Sounds: the effects' scripts on the noise channel, a step a field or more; a weightier one not cut short; all
+    # sound off and on; and the engines of moving tanks on the tone channels
+    chip = host.memory.chip
 
-    def word(n):
-        return bytes([n & 0xFF, (n >> 8) & 0xFF])
+    def noise(writes):
+        return [byte for byte in writes if byte & 0xE0 == 0xE0]
 
-    voices = {0: [(0x11, 1, 1, 255, 255), (0x10, 1, -10, 7, 2)], 1: [(0x11, 1, 1, 180, 255), (0x10, 1, -15, 7, 17)],
-              2: [(0x11, 1, 1, 130, 255), (0x10, 1, -15, 7, 40)]}
-    for sound in (0, 1, 2):
-        for _ in range(100):
-            host.field()
-        expected = [bytes([chan, sync]) + word(amp if amp >= 0 else amp & 0xFFFF)
-                    + word(pitch if pitch < 128 else pitch - 256) + word(duration if duration < 128 else duration - 256)
-                    for chan, sync, amp, pitch, duration in voices[sound]]
-        check(sounds_played(sound) == expected, f"sound {sound}: Planetoid's voices, as Planetoid plays them")
-    check(sounds_played(0) == [] and sounds_played(1) == [], "a shot or a hit doesn't cut an explosion short")
-    check(len(sounds_played(2)) == 2, "but another explosion does")
-    for _ in range(91):
-        host.field()
-    check(len(sounds_played(0)) == 2, "and once the explosion's hold is over, a shot plays")
-    check(sounds_played(3) == [], "a sound out of range plays nothing")
-    host.os_calls.clear()
+    def script(label):
+        start = host.labels[label]
+        out = []
+        while host.memory.main[start] != 0xFF:
+            out.append(host.memory.main[start])
+            start += 1
+        return out
+
+    def expected_noise(steps):
+        out, control = [], None
+        for step in steps:
+            if step >> 4 != control:
+                control = step >> 4
+                out.append(0xE0 | control)
+            out.append(0xF0 | step & 15)
+        return out + [0xFF]
+
+    chip.clear()
     host.call(CALL_INIT)
-    check([(name, a) for name, a, block in host.os_calls] == [("OSWORD", 8)] and host.os_calls[0][2][:2] == bytes([1, 4]),
-          "init defines Planetoid's envelope 1")
+    check({0xFF, 0x9F, 0xBF, 0xDF} <= set(chip), "init silences the chip")
+    for sound, label, speed in ((0, "fx_shot", 1), (1, "fx_hit", 2), (2, "fx_boom", 3)):
+        chip.clear()
+        host.call(CALL_SOUND, [sound])
+        fields(len(script(label)) * speed + 2)
+        check(noise(chip) == expected_noise(script(label)), f"sound {sound}: its script, a step each {speed} fields: {[hex(b) for b in noise(chip)]} {[hex(b) for b in expected_noise(script(label))]}")
+    chip.clear()
+    host.call(CALL_SOUND, [2])
+    fields(6)
+    host.call(CALL_SOUND, [0])
+    fields(len(script("fx_boom")) * 3)
+    check(noise(chip) == expected_noise(script("fx_boom")), "a shot doesn't cut an explosion short")
+    chip.clear()
+    host.call(CALL_SOUND, [4])
+    host.call(CALL_SOUND, [0])
+    fields(10)
+    check(chip and set(chip) <= {0xFF, 0x9F, 0xBF, 0xDF}, "sound off: silent, and a shot plays nothing")
+    host.call(CALL_SOUND, [5])
+    chip.clear()
+    host.call(CALL_SOUND, [0])
+    fields(10)
+    check(noise(chip) == expected_noise(script("fx_shot")), "and on again, it plays")
+
+    # Engines: tank 0 driving gets a channel at its pitch, and chugs; stopped, it fades, and the channel is freed
+    host.targets([(0, 40, 40, 0, 0, 1, 0)])
+    fields(4)
+    chip.clear()
+    host.targets([(0, 140, 40, 0, 0, 60, 0)], tick=True)
+    fields(20)
+    period = 1016
+    check(chip[:2] == [0x80 | period & 15, period >> 4], f"a moving tank's engine: its pitch on channel 0: {[hex(b) for b in chip[:12]]}")
+    volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
+    check(len(set(volumes)) >= 2 and min(volumes) == 8, f"and its volume, chugging: {volumes[:8]}")
+    chip.clear()
+    fields(80)
+    volumes = [byte & 15 for byte in chip if byte & 0xF0 == 0x90]
+    fading = volumes[:volumes.index(15)] if 15 in volumes else volumes
+    check(volumes and volumes[-1] == 15 and fading[-1] > 8,
+          f"stopped, it fades to silence: {volumes[-10:]}")
+    # Engines for the three tanks that moved most recently
+    host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(4)])
+    fields(30)
+    host.targets([(0, 40, 140, 0, 0, 6, 0)], tick=True)     # tank 0 moves a little, and stops
+    fields(4)
+    for t in (1, 2):
+        host.targets([(t, 40 + 40 * t, 200, 0, 0, 60, 0)], tick=True)
+        fields(2)
+    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
+    check(sorted(engines) == [0, 1, 2], f"three tanks moving: an engine each: {engines}")
+    fields(10)
+    host.targets([(3, 160, 200, 0, 0, 60, 0)], tick=True)
+    fields(4)
+    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
+    check(sorted(engines) == [1, 2, 3], f"a fourth starts: it takes the engine of the one that stopped: {engines}")
+    host.targets([(0, 40, 200, 0, 0, 60, 0)], tick=True)
+    fields(4)
+    engines = list(host.memory.main[host.labels["eng_tank"]:host.labels["eng_tank"] + 3])
+    check(sorted(engines) == [1, 2, 3], f"with three moving, tank 0 moving again waits: the engines not swapped: {engines}")
+    fields(60)
+    chip.clear()
+    host.call(CALL_SOUND, [3])
+    check(set(chip) == {0xFF, 0x9F, 0xBF, 0xDF}, "quiet silences the chip")
 
     main_before = bytes(host.memory.main[0x3000:0x8000])
     count = put_picture(operations)

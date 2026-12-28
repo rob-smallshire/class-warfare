@@ -15,6 +15,8 @@
 //   sprites.fire(shots)                         shots: (bullet, x, y, colour, dx, dy) each, dx and dy in sixteenths
 //                                               of a pixel a field; the bullet flies on until stopped or it leaves
 //   sprites.area(left, top, right, bottom)      where bullets may fly
+//   sprites.sound(on)                           all sound on or off: shots, hits, explosions and the engines,
+//                                               which the host plays by itself (on to begin with)
 //   sprites.picture(data, more=False)           an arena's picture into text columns 0 to 31, while stopped: data
 //                                               as the picture files of tools/make-arena.py, run-length coded, in
 //                                               pieces split anywhere, more True for each after the first
@@ -200,6 +202,12 @@ static mp_obj_t sprites_area(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_area_obj, 4, 4, sprites_area);
 
+static mp_obj_t sprites_sound(mp_obj_t on_in) {
+    check(bs_sound(mp_obj_is_true(on_in) ? BS_SOUND_ON : BS_SOUND_OFF));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(sprites_sound_obj, sprites_sound);
+
 static mp_obj_t sprites_picture(size_t n_args, const mp_obj_t *args) {
     mp_buffer_info_t info;
     mp_get_buffer_raise(args[0], &info, MP_BUFFER_READ);
@@ -240,6 +248,7 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_area), MP_ROM_PTR(&sprites_area_obj) },
     { MP_ROM_QSTR(MP_QSTR_status), MP_ROM_PTR(&sprites_status_obj) },
     { MP_ROM_QSTR(MP_QSTR_picture), MP_ROM_PTR(&sprites_picture_obj) },
+    { MP_ROM_QSTR(MP_QSTR_sound), MP_ROM_PTR(&sprites_sound_obj) },
     { MP_ROM_QSTR(MP_QSTR_HIDDEN), MP_ROM_INT(FLAG_HIDDEN) },
     { MP_ROM_QSTR(MP_QSTR_JUMP), MP_ROM_INT(FLAG_JUMP) },
     { MP_ROM_QSTR(MP_QSTR_VANISH), MP_ROM_INT(FLAG_VANISH) },

@@ -103,6 +103,9 @@ STORED = 17
 line_lo = &9E00             \ each line's screen address, filled in by the 32016
 line_hi = &9F00
 SYSTEM_VIA_IFR = &FE4D
+SYSTEM_VIA_ORB = &FE40          \ the addressable latch, IC32: bit 0 the sound chip's write enable
+SYSTEM_VIA_DDRA = &FE43
+SYSTEM_VIA_ORA_NH = &FE4F       \ the slow bus, to the sound chip
 MOS_A_COPY = &FC            \ where the MOS's interrupt handler keeps the interrupted A
 
 \ Beam timing, as in Don't Dither!. MODE 1 has 312 lines a field, the visible 256 from line 0, and vertical sync at
@@ -460,6 +463,13 @@ ORG &8000
     STA da_lo + SPRITES, X
     LDA turret_step + 1
     STA da_hi + SPRITES, X
+    LDA dx_lo, X                \ whether it moves, for its engine: in place, or its hull's angle
+    ORA dx_hi, X
+    ORA dy_lo, X
+    ORA dy_hi, X
+    ORA hull_step
+    ORA hull_step + 1
+    STA eng_moving, X
 .targets_stepped
     JSR targets_set
     LDA den
@@ -871,16 +881,11 @@ ORG &8000
     BNE field_counted
     INC fields + 1
 .field_counted
-    LDA snd_hold            \ the sound playing, held against lesser ones a while
-    BEQ field_unheld
-    DEC snd_hold
-    BNE field_unheld
-    STA snd_level           \ 0: none held
-.field_unheld
     LDA hud_on
     BEQ field_clocked
     JSR clock_field
 .field_clocked
+    JSR sound_field
     INC owed                \ a step for each field, drawn or not
     INC since_frame
     LDA since_frame
@@ -3036,102 +3041,368 @@ hud_x = &84
 .picture_done
     RTS
 
-\ Sounds: Acornsoft Planetoid's, played by OSWORD 7
-\ as Planetoid plays them, the channels flushed and the voices of a sound synchronised.
+\ Sounds. The 32016 says what happens (a shot, a hit, a tank destroyed) and the host makes the sounds, writing the
+\ sound chip itself, as the MOS does, at each field: the effects on the noise channel, from the scripts below; and the
+\ engines on the three tone channels, from the tanks' own movement, with nothing sent for them. The OS is never asked
+\ to play a sound meanwhile, so it leaves the chip alone.
 \
-\ sound: +5 a sound: 0 a shot, 1 a hit, 2 a tank destroyed. Played unless a weightier one is still being held (the
-\ field counts each hold down), as the noise channel is shared: a shot doesn't cut an explosion short.
+\ sound: +5 what to do:
+\   0 a shot, 1 a hit, 2 a tank destroyed: its effect, unless a weightier one is playing (which it would cut short)
+\   3 quiet: the effect and the engines stopped (when the tanks stop)
+\   4 all sound off, as quiet, until 5, all sound on again (as it is to begin with)
+SOUND_QUIET = 3
+SOUND_OFF = 4
+SOUND_ON = 5
 .sound
-    PHP
-    CLI                         \ interrupts on: OSWORD comes with them off, and a full channel waits for them
-    JSR sound_play
-    PLP
-    RTS
-.sound_play
     LDY #5
     LDA (block), Y
-    CMP #SOUNDS
-    BCS sound_done
-    TAX
-    LDA snd_weight, X
-    CMP snd_level
-    BCC sound_done              \ something weightier is playing
-    PHP
-    SEI
-    STA snd_level
-    LDA snd_holds, X
-    STA snd_hold
-    PLP
-    LDA snd_first, X
-    TAX
-    LDA snd_sync, X
-    STA snd_n                   \ the voices to play after the first
-.sound_voice
-    LDA snd_chan, X             \ the channel, flushed
-    STA snd_blk
-    LDA snd_sync, X             \ synchronised with that many
-    STA snd_blk + 1
-    LDY #2
-    LDA snd_amp, X              \ amplitude or envelope, pitch, duration: each a word, sign-extended
-    JSR sound_param
-    LDA snd_pitch, X
-    JSR sound_param
-    LDA snd_dur, X
-    JSR sound_param
-    TXA
-    PHA
-    LDA #7
-    LDX #LO(snd_blk)
-    LDY #HI(snd_blk)
-    JSR OSWORD
-    PLA
-    TAX
-    INX
-    DEC snd_n
-    BPL sound_voice
+    CMP #SOUND_QUIET
+    BCC sound_effect
+    BEQ sound_quiet
+    CMP #SOUND_OFF
+    BNE sound_not_off
+    LDA #0
+    STA snd_on
+.sound_quiet
+    JMP sounds_off
+.sound_not_off
+    CMP #SOUND_ON
+    BNE sound_done
+    LDA #1
+    STA snd_on
 .sound_done
     RTS
-
-.sound_param
-    STA snd_blk, Y
-    INY
-    ASL A
-    LDA #0
-    BCC sound_param_plus
+.sound_effect
+    LDX snd_on
+    BEQ sound_done
+    TAX
+    LDA fx_weights, X
+    PHP
+    SEI
+    CMP fx_weight
+    BCC sound_effect_done       \ a weightier one is playing
+    STA fx_weight
+    LDA fx_starts, X
+    STA fx_next
+    LDA fx_speeds, X
+    STA fx_speed
+    LDA #1                      \ its first step at the next field, the noise's control written afresh
+    STA fx_wait
     LDA #&FF
-.sound_param_plus
-    STA snd_blk, Y
-    INY
+    STA fx_control
+.sound_effect_done
+    PLP
     RTS
 
-\ sound_init: Planetoid's envelope 1, which its sounds below use, by OSWORD 8; nothing held
-.sound_init
-    LDA #0
-    STA snd_hold
-    STA snd_level
-    LDA #8
-    LDX #LO(snd_envelope)
-    LDY #HI(snd_envelope)
-    JMP OSWORD
+\ sound_field: each field, with interrupts off: the effect's next step, if it is due, and the engines
+.sound_field
+    LDA snd_on
+    BNE sound_field_on
+    RTS
+.sound_field_on
+    LDA fx_weight
+    BEQ sound_field_engines
+    DEC fx_wait
+    BNE sound_field_engines
+    LDA fx_speed
+    STA fx_wait
+    LDX fx_next
+    INC fx_next
+    LDA fx_data, X
+    CMP #&FF
+    BNE sound_field_step
+    LDA #0                      \ the end: silent
+    STA fx_weight
+    LDA #&FF
+    JSR chip_write
+    JMP sound_field_engines
+.sound_field_step
+    PHA
+    LSR A                       \ the noise's control, if it changed (writing it starts the noise afresh)
+    LSR A
+    LSR A
+    LSR A
+    CMP fx_control
+    BEQ sound_field_level
+    STA fx_control
+    ORA #&E0
+    JSR chip_write
+.sound_field_level
+    PLA
+    AND #15
+    ORA #&F0                    \ and its attenuation
+    JSR chip_write
+.sound_field_engines
+    JMP engine_field
 
-SOUNDS = 3
-\ Each sound: its first voice, below; its weight; and the fields it is held against lighter ones
-.snd_first      EQUB 0, 2, 4            \ Planetoid's sounds 8 (an enemy shoots), 10 (one destroyed), 12 (the ship)
-.snd_weight     EQUB 1, 2, 3
-.snd_holds      EQUB 4, 25, 90
-\ Planetoid's voices 8 to 13 (its tables, 2ba0.asm &2C88-&2CEB): a tone, nearly silent, in envelope 1, falling,
-\ and with it noise at the tone's pitch (noise 7), which makes the sound
-.snd_sync       EQUB 1, 1, 1, 1, 1, 1
-.snd_chan       EQUB &11, &10, &11, &10, &11, &10
-.snd_amp        EQUB 1, -10 AND 255, 1, -15 AND 255, 1, -15 AND 255
-.snd_pitch      EQUB 255, 7, 180, 7, 130, 7
-.snd_dur        EQUB 255, 2, 255, 17, 255, 40
-\ Planetoid's envelope 1 (its loader's ENVELOPE 1): number, T, PI1-3, PN1-3, AA, AD, AS, AR, ALA, ALD
-.snd_envelope   EQUB 1, 4, -4 AND 255, -1 AND 255, -1 AND 255, 20, 20, 20, 1, 0, 0, 0, 1, 1
-.snd_blk        EQUB 0, 0, 0, 0, 0, 0, 0, 0
-.snd_n          EQUB 0
-.snd_hold       EQUB 0                  \ fields left of the hold
-.snd_level      EQUB 0                  \ the weight held, 0 for none
+\ sounds_off: the effect stopped, and the engines; the chip silent
+.sounds_off
+    PHP
+    SEI
+    LDA #0
+    STA fx_weight
+    LDA #&FF
+    STA fx_control
+    JSR chip_write
+    JSR engines_off
+    PLP
+    RTS
+
+\ sound_init: nothing playing, no tank moving
+.sound_init
+    LDX #SPRITES - 1
+    LDA #&FF
+.sound_init_ages
+    STA eng_age, X
+    DEX
+    BPL sound_init_ages
+    JMP sounds_off
+
+\ The effects: each a script, a byte a step: the noise's control in the high 4 bits (4, 5, 6: white noise, high,
+\ middle and low; 0, 1, 2: periodic noise, a buzz), and its attenuation in the low 4 (0 loudest, 15 silent); &FF its
+\ end. Each step lasts the effect's speed, in fields.
+\ Each effect: its script, the fields a step, and its weight
+.fx_starts      EQUB fx_shot - fx_data, fx_hit - fx_data, fx_boom - fx_data
+.fx_speeds      EQUB 1, 2, 3
+.fx_weights     EQUB 1, 2, 3
+.fx_data
+.fx_shot        EQUB &42, &44, &55, &57, &69, &6B, &6D, &FF                 \ a crack, and its echo falling away
+.fx_hit         EQUB &50, &41, &62, &53, &64, &65, &66, &67, &68, &69, &6A, &6B, &6C, &6D, &6E, &FF
+.fx_boom        EQUB &60, &60, &60, &61, &61, &62, &62, &63, &63, &64, &65, &66, &67, &68, &69, &6A
+                EQUB &6B, &6C, &6D, &6E, &FF                                \ a roar, dying down
+.fx_weight      EQUB 0                  \ the effect playing's weight, 0 if none
+.fx_next        EQUB 0                  \ its next step, in fx_data
+.fx_speed       EQUB 1
+.fx_wait        EQUB 0                  \ fields to its next step
+.fx_control     EQUB &FF                \ the noise's control as written, or &FF
+.snd_on         EQUB 1                  \ sound on at all
+
+\ The engines: the three tanks that moved most recently each rumble on a tone channel: each tank at its own low pitch,
+\ so that two or three beat, its volume pulsed in an engine's chug, fading as it stops.
+ENGINE_LINGER = 6                       \ steps (2 fields each) an engine sounds on after its tank stops, fading
+ENGINE_LOUD = 8                         \ the attenuation of an engine at its loudest (0 loudest, 15 off)
+ENGINES = 3
+
+\ engine_field: each field, with interrupts off, and its work each other field. A tank moves while it has steps to take and a step in place or in
+\ its hull's angle (its turret alone doesn't move it), as targets notes in eng_moving.
+.engine_field
+    LDA fields                  \ every other field: the chug's step
+    LSR A
+    BCC engine_step
+    RTS
+.engine_step
+    LDX #SPRITES - 1
+.engine_age
+    LDA steps, X                \ steps only once placed, and then until it gets there
+    BEQ engine_still
+    LDA eng_moving, X           \ as targets found it
+    BEQ engine_still
+    LDA eng_age, X
+    BEQ engine_aged
+    LDA #0                      \ starting to move: the channels to be chosen again
+    STA eng_age, X
+    INC eng_choose
+    BNE engine_aged
+.engine_still
+    LDA eng_age, X
+    CMP #&FF
+    BEQ engine_aged
+    INC eng_age, X
+    CMP #ENGINE_LINGER          \ just past its fade: the channels to be chosen again
+    BNE engine_aged
+    INC eng_choose
+.engine_aged
+    DEX
+    BPL engine_age
+    LDA eng_choose              \ only when a tank started or finished fading: the choosing takes time
+    BNE engine_choose
+    JMP engine_assigned
+.engine_choose
+    LDA #0
+    STA eng_choose
+    LDA #ENGINES
+    STA eng_tries
+.engine_assign                  \ the freshest tank without a channel, for the stalest channel, if fresher
+    LDA #ENGINE_LINGER + 1
+    STA eng_best_age
+    LDA #&FF
+    STA eng_best
+    LDX #SPRITES - 1
+.engine_candidate
+    LDA eng_age, X
+    CMP eng_best_age
+    BCS engine_candidate_next
+    TXA
+    CMP eng_tank
+    BEQ engine_candidate_next
+    CMP eng_tank + 1
+    BEQ engine_candidate_next
+    CMP eng_tank + 2
+    BEQ engine_candidate_next
+    STX eng_best
+    LDA eng_age, X
+    STA eng_best_age
+.engine_candidate_next
+    DEX
+    BPL engine_candidate
+    LDA eng_best
+    BMI engine_assigned
+    LDA #0
+    STA eng_worst_age
+    LDA #&FF
+    STA eng_worst
+    LDY #0
+.engine_channel_age
+    LDA #&FF                    \ a free channel is stalest of all
+    LDX eng_tank, Y
+    BMI engine_channel_aged
+    LDA eng_age, X
+.engine_channel_aged
+    CMP eng_worst_age
+    BCC engine_channel_next
+    BEQ engine_channel_next     \ the first of the stalest
+    STA eng_worst_age
+    STY eng_worst
+.engine_channel_next
+    INY
+    CPY #ENGINES
+    BNE engine_channel_age
+    LDY eng_worst
+    BMI engine_assigned
+    LDA eng_best_age
+    CMP eng_worst_age
+    BCS engine_assigned
+    LDX eng_best                \ channel Y to tank X: its pitch
+    TXA
+    STA eng_tank, Y
+    LDA #&FF
+    STA eng_vol, Y
+    TYA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA eng_period_lo, X        \ 1 cc 0 and the period's low 4 bits, then its high 6
+    ORA #&80
+    JSR chip_write
+    LDA eng_period_hi, X
+    JSR chip_write
+    DEC eng_tries
+    BEQ engine_assigned
+    JMP engine_assign
+.engine_assigned
+    LDY #0                      \ each channel's volume
+.engine_volume
+    LDA #15
+    LDX eng_tank, Y
+    BMI engine_set
+    LDA eng_age, X
+    CMP #ENGINE_LINGER + 1
+    BCC engine_running
+    LDA #&FF                    \ stopped long enough: the channel free
+    STA eng_tank, Y
+    LDA #15
+    BNE engine_set
+.engine_running
+    LSR A                       \ fading: a step quieter each 4 fields still
+    CLC
+    ADC #ENGINE_LOUD
+    STA eng_level
+    LDA fields                  \ and the chug, a step each 2 fields, each tank in its own phase
+    LSR A
+    STX eng_phase
+    CLC
+    ADC eng_phase
+    AND #3
+    TAX
+    LDA eng_chug, X
+    CLC
+    ADC eng_level
+    CMP #16
+    BCC engine_set
+    LDA #15
+.engine_set
+    CMP eng_vol, Y
+    BEQ engine_volume_next
+    STA eng_vol, Y
+    STA eng_level
+    TYA                         \ 1 cc 1 and the attenuation
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA #&90
+    ORA eng_level
+    JSR chip_write
+.engine_volume_next
+    INY
+    CPY #ENGINES
+    BNE engine_volume
+    RTS
+
+\ engines_off: every engine silenced, and its channel free
+.engines_off
+    INC eng_choose              \ and chosen again when the tanks move
+    LDY #ENGINES - 1
+.engines_off_loop
+    LDA #&FF
+    STA eng_tank, Y
+    LDA #15
+    STA eng_vol, Y
+    TYA
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ASL A
+    ORA #&9F
+    JSR chip_write
+    DEY
+    BPL engines_off_loop
+    RTS
+
+\ chip_write: A to the sound chip, as the MOS writes it: through the slow bus, the write enable pulsed low. X and Y
+\ kept.
+.chip_write
+    PHP
+    SEI
+    PHA
+    LDA #&FF
+    STA SYSTEM_VIA_DDRA
+    PLA
+    STA SYSTEM_VIA_ORA_NH
+    LDA #0
+    STA SYSTEM_VIA_ORB
+    PHA                         \ the chip takes 8 microseconds or so
+    PLA
+    PHA
+    PLA
+    NOP
+    NOP
+    LDA #8
+    STA SYSTEM_VIA_ORB
+    PLP
+    RTS
+
+\ Each tank's engine: its tone's period (the chip's 10 bits, 4 MHz / 32 / period: about 122 to 134 Hz), as the low
+\ 4 bits and the high 6
+.eng_period_lo  EQUB 1016 AND 15, 948 AND 15, 984 AND 15, 1000 AND 15, 964 AND 15, 932 AND 15
+.eng_period_hi  EQUB 1016 DIV 16, 948 DIV 16, 984 DIV 16, 1000 DIV 16, 964 DIV 16, 932 DIV 16
+.eng_chug       EQUB 0, 5, 2, 5         \ the attenuation added, step by step: loud, off, half, off
+.eng_moving     SKIP SPRITES            \ whether each tank's present target moves it (not 0), or turns it only
+.eng_phase      EQUB 0
+.eng_age        SKIP SPRITES            \ steps (2 fields each) since each tank moved, to 255
+.eng_tank       EQUB &FF, &FF, &FF      \ each channel's tank, or &FF
+.eng_vol        EQUB &FF, &FF, &FF      \ each channel's attenuation as written, or &FF if not known
+.eng_tries      EQUB 0
+.eng_choose     EQUB 0                  \ not 0: a tank started or finished fading, so channels to be chosen
+.eng_best       EQUB 0
+.eng_best_age   EQUB 0
+.eng_worst      EQUB 0
+.eng_worst_age  EQUB 0
+.eng_level      EQUB 0
 
 .high_end
 ASSERT high_end <= &B000

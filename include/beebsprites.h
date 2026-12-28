@@ -140,10 +140,15 @@ int bs_picture(const unsigned char *operations, unsigned length);
 int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 
 /* A sound, by the host: BS_SOUND_SHOT, BS_SOUND_HIT or BS_SOUND_BOOM (a tank destroyed), Acornsoft Planetoid's.
- * One that would cut a weightier one short, still playing, is not played. 0, or a negative code. */
+ * One that would cut a weightier one short, still playing, is not played. BS_SOUND_QUIET silences the engines,
+ * which the host plays by itself while it moves the tanks: the three that moved most recently each rumble on a
+ * tone channel (bs_stop sends it). 0, or a negative code. */
 #define BS_SOUND_SHOT 0
 #define BS_SOUND_HIT 1
 #define BS_SOUND_BOOM 2
+#define BS_SOUND_QUIET 3
+#define BS_SOUND_OFF 4     /* all sound off, the engines too, and what is playing stopped */
+#define BS_SOUND_ON 5      /* all sound on again, as it is to begin with */
 int bs_sound(int sound);
 
 /* The host's counts. 0, or a negative code. */

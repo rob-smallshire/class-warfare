@@ -11,8 +11,9 @@
 #     micropy classwar-mpy +t 100 +T ...                   at most 100 ticks, timing the game's parts
 #     micropy classwar-mpy +b ...                          one round, then back to Panos without waiting for a key
 #
-# Choosing, UP and DOWN move, SPACE takes a robot or leaves it out, RETURN starts the round, and ESCAPE goes back to
-# Panos, to edit a robot. In a round ESCAPE stops it. The results stay in the arena until a key: then back to
+# Choosing, UP and DOWN move, SPACE takes a robot or leaves it out, LEFT and RIGHT change the arena, RETURN starts the
+# round, and ESCAPE goes back to Panos, to edit a robot. Q turns the sound off and on, choosing or in a round. In a
+# round ESCAPE stops it. The results stay in the arena until a key: then back to
 # choosing, as chosen before; or, with robots named, SPACE fights again and ESCAPE goes back to Panos.
 #
 # Panos takes words starting with - as options of its own, so on Panos the game's options start with +; on
@@ -54,6 +55,7 @@ TEXT_COLOUR = 2                 # the words of choosing and of the results
 
 # Keys, with the cursor keys as codes (OSBYTE 4, 1) and ESCAPE as a key (OSBYTE 229, 1)
 KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP = 27, 13, 32, 136, 137, 138, 139
+KEYS_SOUND = (ord("Q"), ord("q"))       # sound on or off, in a round or choosing
 
 
 # Each design facing north, as four characters (top left, top right, bottom left, bottom right) for the scores:
@@ -256,9 +258,12 @@ class Game:
             if self.screen:
                 if not cwengine.show():                 # the host shows the tick, and health as it changes
                     break                               # the time up
-                if beeb.inkey(0) == KEY_ESCAPE:
+                key = beeb.inkey(0)
+                if key == KEY_ESCAPE:
                     self.stopped = True
                     break
+                if key in KEYS_SOUND:
+                    self.screen.toggle_sound()
             if timing:
                 t3 = centiseconds()
                 self.times[0] += t1 - t0
@@ -285,6 +290,7 @@ class Screen:
         self.mode = None
         self.status = None
         self.game = None
+        self.sound = True
 
     def open(self):
         # VDU 6 first: the splash screen (classwar-cmd) leaves the VDU drivers off, so that Panos's words don't
@@ -298,6 +304,11 @@ class Screen:
         beeb.vdu(23, 1, 0, 0, 0, 0, 0, 0, 0, 0)               # no cursor
         self.palette(PALETTE)
         sprites.open()
+        sprites.sound(self.sound)
+
+    def toggle_sound(self):
+        self.sound = not self.sound
+        sprites.sound(self.sound)
 
     def palette(self, colours):
         out = []
@@ -306,8 +317,7 @@ class Screen:
         beeb.vdu(*out)
 
     def close(self):
-        for channel in range(4, 8):
-            beeb.osbyte(21, channel)    # the sounds stopped: Planetoid's tones last until the next
+        sprites.stop()                  # and with the tanks, their engines, if a round was cut short
         beeb.osbyte(4, 0)
         beeb.osbyte(229, 0)
         beeb.osbyte(15, 1)
@@ -365,6 +375,9 @@ class Screen:
         self.text(1, 29, TEXT_COLOUR, "RETURN     fight")
         self.text(1, 30, TEXT_COLOUR, "ESCAPE     back to Panos")
 
+        def sound_line():
+            self.text(1, 31, TEXT_COLOUR, "Q          sound %s" % ("on" if self.sound else "off"), 30)
+
         def current():
             return arenas[state["arena"]]
 
@@ -408,6 +421,7 @@ class Screen:
 
         lines()
         show_arena()
+        sound_line()
         say(message or "")
         while True:
             key = self.key()
@@ -423,6 +437,9 @@ class Screen:
                     return chosen, state["arena"]
                 else:
                     say("Take a robot first, with SPACE")
+            elif key in KEYS_SOUND:
+                self.toggle_sound()
+                sound_line()
             elif key in (KEY_LEFT, KEY_RIGHT):
                 state["arena"] = (state["arena"] + (1 if key == KEY_RIGHT else -1)) % len(arenas)
                 show_arena()
