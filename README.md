@@ -90,7 +90,7 @@ picture into the screen before the round, and the tanks are drawn over it and ke
     uv run --with pillow python tools/make-arena.py convert arenas/garden.arn \
         --preview build/garden-check.png                                            make arenas/garden.art from it
 
-`draw` paints a picture from the walls in a theme (bloc, garden or works). `convert` turns any picture, at any size,
+`draw` paints a picture from the walls in a theme (bloc, garden, moon or works). `convert` turns any picture, at any size,
 drawn square as the screen shows it, into the arena's colours; its preview outlines the wall cells and marks the
 starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
 

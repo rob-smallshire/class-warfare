@@ -664,7 +664,227 @@ def theme_works(canvas, arena, seed):
     paint_shadows(canvas, pipe, 5)
 
 
-THEMES = {"bloc": theme_bloc, "garden": theme_garden, "works": theme_works}
+# The sun, low in the north west: the direction towards it, across and up
+SUN = (-0.55, -0.7, 0.45)
+
+
+def lit(height, x, y):
+    """How lit a heightfield is at (x, y), 0 to 1: its slope's normal against the sun"""
+    h = height.get((x, y), 0)
+    gx = (height.get((x + 1, y), h) - height.get((x - 1, y), h)) / 2
+    gy = (height.get((x, y + 1), h) - height.get((x, y - 1), h)) / 2
+    normal = (-gx, -gy, 1.0)
+    dot = sum(n * l for n, l in zip(normal, SUN))
+    return max(0.0, dot / math.sqrt(sum(n * n for n in normal)) / math.sqrt(sum(l * l for l in SUN)))
+
+
+def grey(x, y, value, white, grey_colour):
+    """VALUE, 0 dark to 1 bright, as black, GREY_COLOUR and WHITE dithered"""
+    level = int(value * 48)
+    if level >= 32:
+        return white if dots(x, y, level - 32) or level >= 46 else grey_colour
+    if level >= 16:
+        return grey_colour if dots(x, y, level - 16) or level >= 30 else 0
+    return grey_colour if dots(x, y, level // 2) else 0
+
+
+def paint_rock(canvas, pixels, white, grey_colour, seed, height_scale=1.6, shadows=None, dome=False):
+    """A shape as rock, its height rising from its edge (or, if DOME, a boulder's rounded top), lumpy, lit by the
+    sun; where it shades the ground to the south east, into SHADOWS"""
+    depth = depth_in(pixels, 12)
+    height = {}
+    mx = sum(x for x, y in pixels) / len(pixels)
+    my = sum(y for x, y in pixels) / len(pixels)
+    reach = max(math.hypot(x - mx, y - my) for x, y in pixels) + 1
+    for (x, y), d in depth.items():
+        if dome:
+            r = math.hypot(x - mx, y - my) / reach
+            base = math.sqrt(max(0.0, 1 - r * r)) * reach * height_scale
+        else:
+            base = math.sqrt(min(d, 12)) * height_scale * 3
+        height[(x, y)] = (base + smooth_noise(x, y, 9.0, seed) * (3 if dome else 9)
+                          + smooth_noise(x, y, 4.0, seed + 1) * (2 if dome else 4) + noise(x, y, seed + 2) * 0.8)
+    for (x, y) in pixels:
+        value = lit(height, x, y)
+        if depth[(x, y)] == 1 and value < 0.5:
+            value *= 0.5
+        canvas.put(x, y, grey(x, y, min(1.0, 0.12 + value * 1.05), white, grey_colour))
+    if shadows is not None:
+        for (x, y), h in height.items():
+            for k in range(1, int(h * 1.1) + 2):
+                sx, sy = int(x - SUN[0] * k * 1.2), int(y - SUN[1] * k * 1.2)
+                if (sx, sy) not in pixels:
+                    shadows.add((sx, sy))
+
+
+def blob(group, seed, spill=3, wobble=4.0):
+    """A group of cells as a lumpy shape: its cells, rounded, the edge moved in and out by up to SPILL pixels"""
+    pixels = group_pixels(group)
+    left, top, right, bottom = bounds(group)
+    out = set()
+    for y in range(top * CELL - spill, (bottom + 1) * CELL + spill):
+        for x in range(left * CELL - spill, (right + 1) * CELL + spill):
+            reach = (smooth_noise(x, y, wobble, seed) - 0.5) * 2 * spill
+            near = min((abs(x - px) + abs(y - py) for px, py in
+                        ((min(max(x, c * CELL), c * CELL + CELL - 1), min(max(y, r * CELL), r * CELL + CELL - 1))
+                         for c, r in group)), default=99)
+            inside = (x, y) in pixels
+            if inside and reach > -spill * 0.6 or not inside and near <= reach:
+                out.add((x, y))
+    return rounded(out, 2)
+
+
+def paint_crater(canvas, cx, cy, radius, white, grey_colour, seed):
+    """A crater under a low sun: the near rim's shadow over most of it, its far wall a lit crescent, the rim's top
+    catching the light on the sun's side, a little ejecta about it"""
+    sx, sy = SUN[0], SUN[1]
+    norm = math.hypot(sx, sy)
+    sx, sy = sx / norm, sy / norm
+    for y in range(int(cy - radius * 1.7), int(cy + radius * 1.7) + 1):
+        for x in range(int(cx - radius * 1.7), int(cx + radius * 1.7) + 1):
+            if canvas.wall_at(x, y):
+                continue
+            d = math.hypot(x - cx, y - cy)
+            ux, uy = ((x - cx) / d, (y - cy) / d) if d else (0.0, 0.0)
+            facing = ux * sx + uy * sy                          # 1 on the sun's side
+            wobble = (noise(x, y, seed) - 0.5) * 0.2
+            if d < radius:
+                # In the near rim's shadow if, looking towards the sun, the rim is close
+                shifted = math.hypot(x + sx * radius * 0.7 - cx, y + sy * radius * 0.7 - cy)
+                if shifted > radius:
+                    value = 0.0 if not dots(x, y, 1) else 0.2
+                elif d > radius * 0.6:
+                    value = 0.75 - facing * 0.3 + wobble      # the far wall, facing the sun
+                else:
+                    value = 0.45 + wobble
+            elif d < radius + 1.5:
+                if facing < 0.1:
+                    continue
+                value = 0.3 + facing * 0.6 + wobble            # the rim, on the sun's side
+            else:
+                fall = (radius * 1.7 - d) / (radius * 0.7)
+                if noise(x, y, seed + 4) > 0.22 * fall:
+                    continue
+                value = 0.3 + wobble
+            canvas.put(x, y, grey(x, y, max(0.0, min(1.0, value)), white, grey_colour))
+
+
+def paint_lander(canvas, cx, cy, size, white, grey_colour, gold, shadows):
+    """A lunar lander from above: an octagonal descent stage in crinkled foil, four legs out to their pads, the
+    ascent stage on top with its hatch and dish"""
+    half = size / 2
+    legs = [(cx + dx * (half + 6), cy + dy * (half + 6)) for dx, dy in ((-1, -1), (1, -1), (-1, 1), (1, 1))]
+    for fx, fy in legs:
+        steps = int(max(abs(fx - cx), abs(fy - cy)))
+        for t in range(steps):
+            x = cx + (fx - cx) * t / steps
+            y = cy + (fy - cy) * t / steps
+            canvas.put(int(x), int(y), grey_colour)
+            canvas.put(int(x) + 1, int(y), 0)
+            shadows.add((int(x - SUN[0] * 6), int(y - SUN[1] * 6)))
+        for x, y in circle_pixels(fx, fy, 2.6):
+            canvas.put(x, y, white if x + y < fx + fy else grey_colour)
+    corner = half * 0.42
+    octagon = [(cx - half + corner, cy - half), (cx + half - corner, cy - half), (cx + half, cy - half + corner),
+               (cx + half, cy + half - corner), (cx + half - corner, cy + half), (cx - half + corner, cy + half),
+               (cx - half, cy + half - corner), (cx - half, cy - half + corner)]
+    for y in range(int(cy - half) - 1, int(cy + half) + 2):
+        for x in range(int(cx - half) - 1, int(cx + half) + 2):
+            if not inside_polygon(x + 0.5, y + 0.5, octagon):
+                continue
+            edge = not all(inside_polygon(x + 0.5 + dx, y + 0.5 + dy, octagon) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+            crinkle = smooth_noise(x, y, 2.5, 5) + (x - cx + y - cy) / size * -0.6
+            if edge:
+                colour = 0
+            elif crinkle > 0.75:
+                colour = white
+            elif crinkle > 0.25:
+                colour = gold if not dots(x, y, 2) else 0
+            else:
+                colour = gold if dots(x, y, 8) else 0
+            canvas.put(x, y, colour)
+            for k in range(3, 14):
+                shadows.add((int(x - SUN[0] * k), int(y - SUN[1] * k)))
+    # The ascent stage: a faceted cabin, its hatch to the south, a dish on a strut
+    cabin = [(cx - 8, cy - 6), (cx + 2, cy - 9), (cx + 9, cy - 3), (cx + 8, cy + 6), (cx - 2, cy + 8), (cx - 9, cy + 3)]
+    for y in range(int(cy - 10), int(cy + 10)):
+        for x in range(int(cx - 10), int(cx + 10)):
+            if inside_polygon(x + 0.5, y + 0.5, cabin):
+                edge = not all(inside_polygon(x + 0.5 + dx, y + 0.5 + dy, cabin) for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)))
+                facet = (x - cx) * -0.55 + (y - cy) * -0.7
+                canvas.put(x, y, 0 if edge else white if facet > 2 else grey_colour if facet > -3 or dots(x, y, 10) else 0)
+    canvas.sprite(int(cx) - 6, int(cy) - 3, ("0000", "0ww0", "0000"), {"0": 0, "w": gold})        # a window
+    canvas.sprite(int(cx) - 1, int(cy) + 3, ("00000", "0ggg0", "0ggg0", "00000"), {"0": 0, "g": gold})  # the hatch
+    for x, y in circle_pixels(cx + 9, cy - 10, 3.2):
+        canvas.put(x, y, white if (x - cx - 9) + (y - cy + 10) < 0 else grey_colour)
+    canvas.put(int(cx + 9), int(cy - 10), 0)
+
+
+def theme_moon(canvas, arena, seed):
+    """A lunar plain under a low sun: dust, craters, rover tracks; the crater's rim and the boulders as lit rock,
+    throwing long shadows; the lander in the middle"""
+    white, grey_colour, gold = 1, 2, 3
+    rnd = random.Random(seed)
+    groups = components(arena)
+    for y in range(SIZE):                            # the dust: faint, in drifts
+        for x in range(SIZE):
+            if not canvas.wall_at(x, y):
+                n = smooth_noise(x, y, 26.0, seed) * 0.7 + smooth_noise(x, y, 9.0, seed + 1) * 0.3
+                if noise(x, y, seed + 3) < 0.008 + max(0.0, n - 0.5) * 0.16:
+                    canvas.put(x, y, white if noise(x, y, seed + 5) < 0.2 else grey_colour)
+    craters = []
+    for _ in range(400):
+        radius = rnd.choice((3, 4, 4, 5, 6, 7, 9, 12, 16, 20))
+        x, y = rnd.uniform(16, SIZE - 16), rnd.uniform(16, SIZE - 16)
+        if all(math.hypot(x - cx, y - cy) > radius + r + 3 for cx, cy, r in craters) and \
+                not any(canvas.wall_at(int(x + dx), int(y + dy)) for dx in (-radius, 0, radius) for dy in (-radius, 0, radius)):
+            craters.append((x, y, radius))
+        if len(craters) >= 34:
+            break
+    for x, y, radius in sorted(craters, key=lambda crater: -crater[2]):
+        paint_crater(canvas, x, y, radius, white, grey_colour, seed + int(x * 7 + y))
+    # Rover tracks: two lines of tread, winding in from the west to the lander and away to the north east
+    for phase, (x0, y0, x1, y1) in enumerate(((10, 200, 116, 140), (140, 116, 246, 40))):
+        for t in range(0, 400):
+            f = t / 400
+            x = x0 + (x1 - x0) * f + math.sin(f * 7 + phase) * 9
+            y = y0 + (y1 - y0) * f + math.cos(f * 5 + phase * 2) * 6
+            dx, dy = (x1 - x0), (y1 - y0)
+            length = math.hypot(dx, dy)
+            px, py = -dy / length * 3, dx / length * 3
+            for side in (-1, 1):
+                tx, ty = int(x + px * side), int(y + py * side)
+                if not canvas.wall_at(tx, ty) and t % 3 != 0:
+                    canvas.put(tx, ty, grey_colour if t % 3 == 1 else 0)
+    shadows = set()
+    lander = None
+    for index, group in enumerate(groups):
+        left, top, right, bottom = bounds(group)
+        if index > 0 and right - left >= 3 and bottom - top >= 3:
+            lander = ((left + right + 1) * CELL / 2, (top + bottom + 1) * CELL / 2, (right - left + 1) * CELL + 2)
+            continue
+        if index == 0:
+            paint_rock(canvas, blob(group, seed, spill=7, wobble=6.0), white, grey_colour, seed, 1.3, shadows)
+        else:
+            paint_rock(canvas, blob(group, seed + index, spill=5, wobble=4.0), white, grey_colour, seed + index,
+                       1.1, shadows, dome=True)
+    if lander:
+        lander_shadows = set()
+        paint_lander(canvas, lander[0], lander[1], lander[2], white, grey_colour, gold, lander_shadows)
+        shadows |= {p for p in lander_shadows if not canvas.wall_at(*p)}
+    rock = set()
+    for group in groups:
+        rock |= group_pixels(group)
+    for x, y in shadows:
+        if 0 <= x < SIZE and 0 <= y < SIZE and not canvas.wall_at(x, y):
+            if lander and math.hypot(x - lander[0], y - lander[1]) < lander[2] / 2 + 1:
+                continue
+            canvas.put(x, y, 0 if not dots(x, y, 1) else canvas.get(x, y))
+    if lander:                                       # the lander again, over the shadows of its own legs
+        paint_lander(canvas, lander[0], lander[1], lander[2], white, grey_colour, gold, set())
+
+
+THEMES = {"moon": theme_moon, "bloc": theme_bloc, "garden": theme_garden, "works": theme_works}
 
 
 def draw(arena, theme, seed):
