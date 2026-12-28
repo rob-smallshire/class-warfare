@@ -82,6 +82,7 @@ ICONS = (
 )
 ICON_CODE = 224                 # the icons' characters, 4 a design, made once the walls' are on the screen
 LOGO_CODE = 255                 # the logo's character, made afresh for each cell of it
+CURSOR_OFF = [23, 1, 0, 0, 0, 0, 0, 0, 0, 0]           # VDU 23,1,0: no text cursor
 
 
 def logo_inks(palette):
@@ -405,7 +406,7 @@ class Screen:
         beeb.osbyte(4, 1)               # the cursor keys as codes
         beeb.osbyte(15, 1)              # and none typed before
         beeb.mode(129)
-        beeb.vdu(23, 1, 0, 0, 0, 0, 0, 0, 0, 0)               # no cursor
+        beeb.vdu(*CURSOR_OFF)
         self.palette(PALETTE)
         sprites.open()
         sprites.sound(self.sound)
@@ -490,7 +491,7 @@ class Screen:
             x, y = (32 + logo[i + 1]) * 32, 1023 - logo[i + 2] * 32
             out += [23, LOGO_CODE] + list(logo[i + 3:i + 11])
             out += [25, 4, x & 255, x >> 8, y & 255, y >> 8, LOGO_CODE]
-        return out + [4]
+        return out + [4] + CURSOR_OFF   # VDU 4 turns the text cursor back on
 
     def choose(self, names, chosen, arenas, arena, message=None):
         """Robots chosen from NAMES with the keys, as indexes in the order taken, CHOSEN to start with, and an arena
@@ -664,6 +665,7 @@ class Screen:
         """The results in the arena, each robot in its colour, until SPACE, RETURN or ESCAPE, which is given; AGAIN
         is lines that say what they do"""
         game = self.game
+        beeb.vdu(*CURSOR_OFF)
         self.clear(0, 0, 31, 31)
         self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else "Round over")
         self.text(1, 2, TEXT_COLOUR, ("%s, %d ticks" % (game.arena_name, game.tick))[:31])
