@@ -126,7 +126,7 @@ left. A robot destroyed bursts apart with a roar; when only one is left, the rou
 the screen, the survivor alone, though the score is settled. A robot that only hides can't win.
 
 Nor can it hide for long. The Ministry of Engagement watches for a robot that keeps to one place, landing no hits:
-after about 300 ticks it sounds the air-raid siren, names the robot in the panel, and hovers crosshairs over the
+after about 300 ticks it sounds the alarm, pips coming faster and higher until it fires, names the robot in the panel, and hovers crosshairs over the
 zone the robot kept to; 60 ticks later the crosshairs fire on it, four times, each shot flashing first. A robot that
 drives out of the zone escapes; one that stays is hit, and the Ministry comes for it sooner next time. Robots are
 told of the warning ([docs/robots.md](docs/robots.md)). `+n` leaves the Ministry out.

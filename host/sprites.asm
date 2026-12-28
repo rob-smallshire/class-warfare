@@ -3116,7 +3116,8 @@ hud_x = &84
 \   0 a shot, 1 a hit, 2 a tank destroyed: its effect, unless a weightier one is playing (which it would cut short)
 \   3 quiet: the effect, the siren and the engines stopped (when the tanks stop)
 \   4 all sound off, as quiet but for the siren's being wanted, until 5, all sound on again (as it is to begin with)
-\   6 the siren, wailing on tone channel 0, which the engines give up, until 7, the siren stopped
+\   6 the siren, on tone channel 0, which the engines give up, until 7, the siren stopped: pips, two notes by turns,
+\     coming faster and higher, an alarm counting down to the Ministry's shots
 \   8 a tank destroyed by a shell: the wreck, a roar falling from a crash to a rumble, white noise clocked by tone
 \     channel 2 (silent itself, the engines giving it up meanwhile) as its pitch falls; nothing cuts it short
 SOUND_QUIET = 3
@@ -3163,10 +3164,15 @@ SOUND_WRECK = 8
     BNE sound_not_siren
     LDA #1
     STA siren
+    STA siren_wait              \ the first pip at the next step
     LDA #SIREN_LOW
     STA siren_period
-    LDA #(-SIREN_STEP) AND &FF
-    STA siren_step
+    LDA #SIREN_SLOWEST
+    STA siren_gap
+    LDA #SIREN_ENVELOPE_END
+    STA siren_envelope
+    LDA #0
+    STA siren_pips
     JSR siren_start
     PLP
     RTS
@@ -3189,7 +3195,8 @@ SOUND_WRECK = 8
 .sound_done
     RTS
 
-\ siren_start: with interrupts off, if the siren wails and sound is on: channel 0 taken from its engine, and loud
+\ siren_start: with interrupts off, if the siren is wanted and sound is on: channel 0 taken from its engine, silent
+\ until the next pip
 .siren_start
     LDA siren
     BEQ siren_start_done
@@ -3203,51 +3210,76 @@ SOUND_WRECK = 8
 .siren_start_free
     LDA #&FF
     STA eng_vol
-    LDA #&90 OR SIREN_LOUD
-    JSR chip_write
-    JMP siren_write
+    LDA #&9F
+    JMP chip_write
 .siren_start_done
     RTS
 
-\ siren_field: on the fields the engines don't take, the siren's pitch a step on, falling and rising between its
-\ periods, a wail of about 500 to 950 Hz each 2.4 seconds
-SIREN_HIGH = 132                        \ the shortest period, 4 MHz / 32 / 132: 947 Hz
-SIREN_LOW = 252                         \ the longest: 496 Hz
-SIREN_STEP = 4                          \ the period's change each step, 2 fields
-SIREN_LOUD = 2                          \ its attenuation
+\ siren_field: on the fields the engines don't take, 25 steps a second: the pip sounding a step on, its envelope; and
+\ when it's time, the next pip. Each pip comes a step sooner than the last, from 20 steps (0.8 s) apart to 4 (0.16 s),
+\ and higher, from about 500 Hz to 1 kHz; every other one a fourth above the rest, so that it calls dee-dah, dee-dah,
+\ faster and faster
+SIREN_LOW = 252                         \ the first pip's period, 4 MHz / 32 / 252: 496 Hz
+SIREN_HIGH = 126                        \ the shortest: 992 Hz
+SIREN_RISE = 6                          \ the period's fall each pip
+SIREN_SLOWEST = 20                      \ steps between the first pips
+SIREN_FASTEST = 4                       \ and the last
+SIREN_ENVELOPE_END = 5                  \ siren_levels's length
 .siren_field
+    LDX siren_envelope          \ the pip sounding: its attenuation this step
+    CPX #SIREN_ENVELOPE_END
+    BCS siren_due
+    LDA siren_levels, X
+    ORA #&90
+    JSR chip_write
+    INC siren_envelope
+.siren_due
+    DEC siren_wait
+    BNE siren_done
+    LDA siren_gap               \ the next pip: sooner and higher
+    STA siren_wait
+    CMP #SIREN_FASTEST + 1
+    BCC siren_fastest
+    DEC siren_gap
+.siren_fastest
     LDA siren_period
-    CLC
-    ADC siren_step
+    CMP #SIREN_HIGH + SIREN_RISE
+    BCC siren_highest
+    SBC #SIREN_RISE
     STA siren_period
-    LDA siren_step
-    BMI siren_rising
+.siren_highest
+    INC siren_pips
+    LDA siren_pips
+    LSR A
+    LDA siren_period            \ every other pip a fourth up: three quarters of the period
+    BCS siren_pitch
+    LSR A
+    LSR A
+    STA siren_quarter
     LDA siren_period
-    CMP #SIREN_LOW
-    BCC siren_write
-    LDA #(-SIREN_STEP) AND &FF
-    STA siren_step
-    BNE siren_write
-.siren_rising
-    LDA siren_period
-    CMP #SIREN_HIGH + 1
-    BCS siren_write
-    LDA #SIREN_STEP
-    STA siren_step
-.siren_write
-    LDA siren_period        \ 1 00 0 and the period's low 4 bits, then its high 6
+    SEC
+    SBC siren_quarter
+.siren_pitch
+    PHA                         \ 1 00 0 and the period's low 4 bits, then its high 6
     AND #15
     ORA #&80
     JSR chip_write
-    LDA siren_period
+    PLA
     LSR A
     LSR A
     LSR A
     LSR A
-    JMP chip_write
+    JSR chip_write
+    LDA #0
+    STA siren_envelope
+.siren_done
+    RTS
+.siren_levels   EQUB 2, 2, 3, 5, 8             \ a pip's attenuation, step by step: struck, and dying quickly
+.siren_envelope_end
+ASSERT siren_envelope_end - siren_levels = SIREN_ENVELOPE_END
 .sound_effect
     LDX snd_on
-    BEQ sound_done
+    BEQ sound_effect_off
     TAX
     LDA fx_weights, X
     PHP
@@ -3265,6 +3297,7 @@ SIREN_LOUD = 2                          \ its attenuation
     STA fx_control
 .sound_effect_done
     PLP
+.sound_effect_off
     RTS
 
 \ sound_field: each field, with interrupts off: the effect's next step, if it is due, and the engines
@@ -3474,8 +3507,12 @@ WRECK_PERIOD = 24                       \ channel 2's period to begin with: a cr
 .wreck_period   EQUW 0                  \ channel 2's period meanwhile
 .wreck_step     EQUW 0
 .siren          EQUB 0                  \ the siren wanted
-.siren_period   EQUB SIREN_LOW
-.siren_step     EQUB 0
+.siren_period   EQUB SIREN_LOW              \ the pips' period now
+.siren_gap      EQUB SIREN_SLOWEST          \ steps between pips now
+.siren_wait     EQUB 1                      \ steps to the next pip
+.siren_envelope EQUB SIREN_ENVELOPE_END     \ the pip's step in siren_levels, or past them between pips
+.siren_pips     EQUB 0                      \ pips so far
+.siren_quarter  EQUB 0
 .target_bank    EQUB 0                  \ targets: 32 for the bullets from 32, else 0
 
 \ The engines: the three tanks that moved most recently each rumble on a tone channel: each tank at its own low pitch,

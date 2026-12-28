@@ -498,28 +498,34 @@ def main():
     fading = volumes[:volumes.index(15)] if 15 in volumes else volumes
     check(volumes and volumes[-1] == 15 and fading[-1] > 8,
           f"stopped, it fades to silence: {volumes[-10:]}")
-    # The siren: channel 0 taken from its engine, loud, its period sweeping between its limits; the engines on the
-    # other channels; then channel 0 silent, and an engine's again
+    # The siren: channel 0 taken from its engine; pips on it, each sooner than the last and higher, every other a
+    # fourth up; the engines on the other channels; then channel 0 silent, and an engine's again
     host.targets([(t, 40 + 40 * t, 120, 0, 0, 1, 0) for t in range(3)])
     fields(4)
     host.targets([(t, 40 + 40 * t, 200, 0, 0, 200, 0) for t in range(3)], tick=True)
     fields(10)
     chip.clear()
     host.call(CALL_SOUND, [6])
-    fields(300)
-    check(0x92 in chip, "the siren: channel 0 loud")
-    periods, latch = [], None
-    for byte in chip:
-        if byte & 0x80:
-            latch = byte
-        elif latch is not None and latch & 0xF0 == 0x80:
-            periods.append((latch & 15) | byte << 4)
-    labels = host.labels
-    check(periods and min(periods) <= 136 and max(periods) >= 248 and all(130 <= p <= 256 for p in periods),
-          f"and its period swept, {min(periods)} to {max(periods)}, {len(periods)} steps")
-    zero = [byte for byte in chip if byte & 0xF0 == 0x90]
-    check(zero == [0x92], f"no engine's volume on channel 0 meanwhile: {[hex(b) for b in zero]}")
-    others = [byte for byte in chip if byte & 0xF0 in (0xB0, 0xD0)]
+    pips, everything = [], []                   # (field, period) of each pip
+    for field in range(500):
+        chip.clear()
+        fields(1)
+        everything += chip
+        for k, byte in enumerate(chip):
+            if byte & 0xF0 == 0x80 and k + 1 < len(chip) and not chip[k + 1] & 0x80:
+                pips.append((field, (byte & 15) | chip[k + 1] << 4))
+    gaps = [b[0] - a[0] for a, b in zip(pips, pips[1:])]
+    check(len(pips) > 25 and gaps[0] >= 36 and gaps[-1] <= 10 and all(b <= a for a, b in zip(gaps, gaps[1:])),
+          f"the siren: pips, coming sooner: {len(pips)}, gaps {gaps[:4]} ... {gaps[-3:]} fields")
+    low = [p for _, p in pips[0::2]]
+    high = [p for _, p in pips[1::2]]
+    check(low[0] == 246 and low == sorted(low, reverse=True) and min(low) >= 126
+          and all(0.7 <= h / l <= 0.8 for l, h in zip(low, high)),
+          f"and higher, every other a fourth up: {[p for _, p in pips[:4]]} ... {[p for _, p in pips[-2:]]}")
+    zero = {byte for byte in everything if byte & 0xF0 == 0x90}
+    check(zero <= {0x92, 0x93, 0x95, 0x98, 0x9F} and 0x92 in zero,
+          f"channel 0 the pips' alone meanwhile: {sorted(hex(b) for b in zero)}")
+    others = [byte for byte in everything if byte & 0xF0 in (0xB0, 0xD0)]
     check(len(set(others)) > 2, "the engines on channels 1 and 2 meanwhile")
     chip.clear()
     host.call(CALL_SOUND, [7])

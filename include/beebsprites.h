@@ -151,7 +151,8 @@ int bs_picture_part(const unsigned char *operations, unsigned length, int more);
 #define BS_SOUND_QUIET 3
 #define BS_SOUND_OFF 4     /* all sound off, the engines too, and what is playing stopped */
 #define BS_SOUND_ON 5      /* all sound on again, as it is to begin with */
-#define BS_SOUND_SIREN 6   /* the air-raid siren, wailing on tone channel 0, which an engine gives up, until... */
+#define BS_SOUND_SIREN 6   /* the alarm, pips coming faster and higher on tone channel 0, which an engine gives up,
+                              until... */
 #define BS_SOUND_SIREN_OFF 7   /* ...this */
 #define BS_SOUND_WRECK 8
 int bs_sound(int sound);
