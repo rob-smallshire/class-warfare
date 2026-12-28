@@ -1,20 +1,13 @@
-# Writing a robot
+# Robot reference
+
+Everything a robot can know and do. For a gentler start, [tutorial.md](tutorial.md) builds a robot step by step.
+
+## A robot
 
 A robot is a Python class, a subclass of `Robot`, in a file of its own. It is a tank: a hull that drives and turns,
-and on it a turret, with the gun and the radar, that turns by itself. The game gives it a turn to think, and between
-turns carries out the orders it left: how fast to drive, how fast to turn the hull, and how fast to turn the turret.
-Write it in the Panos editor, then name its file to the game:
-
-    micropy classwar-py tracker-py mine-py
-
-Or start from a template, on a computer with Python: `python3 tools/new-robot.py mine` writes `robots/mine.py`, a
-class `Mine` that already drives, sweeps, fires and dodges the Ministry, with what a robot knows and its orders
-listed in its comments (`--bare` for one whose `think` does nothing). A name is at most 10 lower case letters and
-digits, as Panos keeps it. Keep its lines to 78 characters, the Panos editor's width: the template's are, and
-`tools/make-disc.py` won't put a wider robot on the disc.
-
-A file can be named more than once, for more robots of its class. Up to 6 robots fight; the last left wins. They
-are told apart by colour, red, yellow and cyan, and the fourth to sixth by a second design of tank.
+and on it a turret, carrying the gun and the radar, that turns by itself. The game gives it turns to think. In a turn
+it looks at what it knows and leaves orders: how fast to drive, how fast to turn the hull, how fast to turn the
+turret, and whether to fire. Between turns the game carries the orders out.
 
 ```python
 class Tracker(Robot):
@@ -28,28 +21,75 @@ class Tracker(Robot):
             self.turret_turning = 12
 ```
 
-`Robot` is there without an import. The file is run once, when the game starts; `__init__(self)`, if the class has
-one, is called with no arguments.
+- `Robot` is there without an import.
+- The robot is called by its class's name, cut to 9 characters, unless the class sets `name = "..."`.
+- `__init__(self)`, if the class has one, is called with no arguments.
+- Other modules can be imported: `math`, for one (but see [Speed](#speed)).
 
-A robot remembers. It is made afresh for each round, and what it keeps on `self` stays there from one turn to the
-next until the round ends: where it last saw a robot, say, and when, and so how fast that robot is going
-(`robots/hawk.py` does this to lead its shots). What it keeps on its class, as `Hawk.seen_before`, stays from round to
-round of a league or tournament, but every robot of the class shares it.
+## Files and names
 
-`math` can be imported, for trigonometry and square roots, but sparingly: on the 32016 every sum with fractions is
-done in software, slowly, and while one robot thinks everyone waits. Whole numbers are fast. `robots/hawk.py` uses
-`math` once, as it starts, to make tables of sines and angles, and then whole numbers only.
+On Panos a robot's file is `robots.NAME-py` in the game's directory: Panos writes directories with dots, and the
+`-py` ending is the file's type. NAME is at most 10 characters, lower case letters and digits, beginning with a
+letter, as ADFS keeps names. Keep lines to 78 characters, the Panos editor's width. On another computer the same
+robot is `robots/NAME.py`.
 
-## Turns
+`python3 tools/new-robot.py NAME` writes `robots/NAME.py` from a template: a robot that already drives, sweeps, fires
+and dodges the Ministry, with what it knows and its orders listed in its comments. `--bare` gives one whose `think`
+does nothing. `tools/make-disc.py` puts every robot in `robots/` on the disc, and refuses one with longer lines.
 
-The game moves in ticks. At each tick one robot thinks, and then everything moves: every robot by its orders, and
-every bullet. Robots don't act while they think; they only leave orders, which stand until changed.
+## Life
 
-Turns are shared by time. The next turn goes to the robot that has so far spent least time thinking, so if all think
-as quickly, they take turns, and with 6 robots each thinks every 6 ticks; but a robot that takes twice as long as the
-others over its sums gets half as many turns, and its orders stand for twice as many ticks. Clever is good; quick is
-good too. `self.tick` tells a robot how long it has been since its last turn. (On a computer other than the BBC,
-which has no clock for it, every robot simply takes its turn in an order shuffled for each round.)
+- The file is run once, when the game first needs it; after that its class is kept, for every later round.
+- Each round makes a new robot of the class for each place it has: `__init__`, then turns until the round ends.
+- A file can fight more than once in a round, as more robots of its class.
+- What a robot keeps on `self` stays there from turn to turn until the round ends: where it last saw a robot, say,
+  and when.
+- What it keeps on its class (`Hawk.seen_before = ...`) stays from round to round of a league or tournament, but
+  every robot of the class shares it.
+
+## Ticks and turns
+
+The game moves in ticks. At each tick one robot thinks, and then everything moves: every robot by its standing
+orders, and every bullet. A robot doesn't act while it thinks: it only leaves orders, and they stand, tick after
+tick, until it changes them.
+
+On Panos, turns are shared by time. The next turn goes to the robot that has so far spent least time thinking. If all
+think as quickly as one another, they take turns, and with 6 robots each thinks every 6 ticks. A robot that takes
+twice as long over its sums gets half as many turns, and its orders stand twice as long. Among robots that have
+thought for as long as one another, the order is shuffled by the round's seed.
+
+Elsewhere (MicroPython on a Mac, say), which has no clock to count thinking by, every robot takes its turn in an order
+shuffled again each time round, so the same seed always gives the same battle.
+
+Either way, a robot can't rely on how many ticks there are between its turns. `self.tick` says what tick it is:
+keep the tick of each turn, and the difference is how long the last orders stood, and about how long the next will.
+
+## Where things are
+
+| | |
+|---|---|
+| The arena | 256 by 256 pixels; `x` from 0 at the left, `y` from 0 at the top, increasing downwards |
+| Walls | whole cells of 8 by 8 pixels, a grid of 32 by 32; the cells round the edge are all wall |
+| Angles | in 256ths of a turn, anticlockwise: 0 east, 64 north, 128 west, 192 south |
+| Turning | positive turns are anticlockwise (to the left), negative clockwise |
+| A robot | its middle at `(x, y)`; a tank reaches 8 pixels from its middle, and robots' middles keep at least 16 pixels apart across or down |
+
+To go `distance` pixels the way `angle` points, with `import math`:
+
+```python
+a = angle * math.pi / 128          # in radians
+x = self.x + distance * math.cos(a)
+y = self.y - distance * math.sin(a)     # minus: y grows downwards
+```
+
+And back again, the way from here to `(x, y)`:
+
+```python
+angle = int(math.atan2(self.y - y, x - self.x) * 128 / math.pi) & 255
+```
+
+`& 255` keeps an angle within a turn. How far an angle `a` is from another, `b`, the short way round:
+`((a - b + 128) & 255) - 128`, from -128 to 127.
 
 ## What a robot knows
 
@@ -57,52 +97,96 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 
 | Attribute | |
 |---|---|
-| `x`, `y` | where its middle is, in pixels: from 0 at the left and the top to 255 |
-| `heading` | the way its hull faces, in 256ths of a turn: 0 east, 64 north, 128 west, 192 south |
-| `turret` | the way its turret, and so its gun and radar, faces, the same way |
-| `health` | 100 to begin with; a hit takes 10, and at 0 the robot is out |
+| `x`, `y` | where its middle is, in pixels |
+| `heading` | the way its hull faces, 0 to 255 |
+| `turret` | the way its turret, and so its gun and radar, faces, 0 to 255 |
+| `health` | 100 to begin with; at 0 the robot is out |
 | `gun` | ticks until the gun can fire again: 0 when it can |
-| `seen` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from its turret, positive to the left |
+| `seen` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from the turret, positive to the left |
 | `ahead` | how far, in pixels, its hull could drive straight ahead before a wall, up to 160 |
 | `bumped` | whether it ran into a wall or a robot since its last turn |
 | `hurt` | whether a bullet hit it since its last turn |
-| `tick` | the tick it is |
-| `warning` | the Ministry of Engagement's warning, or `None`: `(x, y, radius, ticks)`, its crosshairs about to fire within `radius` pixels of `(x, y)`, in `ticks` ticks (0 once they are firing) |
+| `tick` | the tick it is, from 0 |
+| `warning` | the Ministry of Engagement's warning, or `None`: `(x, y, radius, ticks)`, its crosshairs to fire within `radius` pixels of `(x, y)` in `ticks` ticks (0 once they are firing) |
 
-The radar sees 16 256ths of a turn either side of the turret, 45 degrees in all, up to 240 pixels, and not through
-walls. `self.wall(x, y)` says whether there is a wall at a pixel of the arena. Walls are whole cells of 8 pixels, a
-32 by 32 grid, with the edge all wall.
+And it can ask:
+
+| Method | |
+|---|---|
+| `self.wall(x, y)` | whether the pixel `(x, y)` is wall (anywhere outside the arena is) |
+| `self.threatened()` | whether the robot is within the Ministry's warning radius, where its shots may land |
+
+### The radar
+
+The radar looks the way the turret faces, 16 256ths of a turn either side (45 degrees in all), up to 240 pixels,
+and not through walls. It gives where each robot is, not which: a robot can't tell one from another, except by
+keeping track of where each was.
 
 ## Orders
 
-| | |
+| Order | |
 |---|---|
-| `self.speed = n` | pixels a tick, from -1 (backwards) to 3 |
-| `self.turning = n` | the hull's turn, in 256ths of a turn a tick, from -8 (clockwise) to 8 (anticlockwise) |
-| `self.turret_turning = n` | the turret's turn on the hull, from -16 to 16; the turret turns with the hull as well |
-| `self.fire()` | a bullet, now, the way the turret faces, if `gun` is 0; then the gun takes 8 ticks to load |
+| `self.speed = n` | pixels a tick: from -1 (backwards) to 3 |
+| `self.turning = n` | the hull's turn, in 256ths of a turn a tick: from -8 (clockwise) to 8 (anticlockwise) |
+| `self.turret_turning = n` | the turret's turn on the hull, from -16 to 16; the turret turns with the hull as well, so its turn in the arena is `turning + turret_turning` |
+| `self.fire()` | a bullet, the way the turret faces, if `gun` is 0 |
+| `self.escape()` | orders to drive out of the Ministry's zone: full speed straight ahead, turning at walls |
 
-Orders out of range are brought into it. A bullet flies 4 pixels a tick until it hits a wall or a robot.
+Orders out of range are brought into range. They stand until changed: a robot that sets `turret_turning = 8` and
+then has no turn for 30 ticks has turned its turret 240 256ths of a turn, nearly all the way round.
 
-`self.threatened()` says whether the robot is within the warning's radius, where a shot may reach it, and
-`self.escape()` gives orders to drive on out, straight ahead and turning at walls; a robot can do better, of course.
+## Guns and bullets
 
-## Scores, and the Ministry of Engagement
+- A bullet leaves from the gun's muzzle, about 8 pixels out from the robot's middle the way the turret faces, and
+  flies 4 pixels a tick until it hits a wall or a robot.
+- It hits a robot when it comes within 7 pixels of its middle across and within 7 down (a square 14 pixels a side),
+  and takes 10 health. A robot's own bullets don't hit it.
+- After firing, the gun takes 8 ticks to load: `gun` counts them down.
+- There are 24 bullets in all, among every robot: when all are flying, `fire()` fires nothing.
 
-A round is won on points: 10 for each hit landed, 50 for each robot destroyed by its shells, 25 for surviving and 50
-more for being the last one left. A robot that stays within 24 pixels of one place for 300 ticks without landing a
-hit is warned (every robot sees `warning`): the Ministry's crosshairs hover over the zone, a circle of 24 pixels
-round where it has kept to, for 60 ticks; then they fire, 4 times, 6 ticks apart, first at the middle of the zone and
-then anywhere within 16 pixels of it, each shot taking 20 health from every robot within 16 pixels of where it
-lands. The shots score for no one. A robot hit by them is warned sooner the next time: after 200 ticks, then 120.
-Landing a hit, or driving more than 24 pixels, starts the count again. The Ministry deals with one robot at a time.
+## Scores
 
-## The time up
+A round's points: 10 for each hit landed, 50 for each robot destroyed by the robot's shells, 25 for surviving and 50
+more for being the last one left. The most points win the round.
 
-When the time is up, robots think no more: each stops where it is, and can't fire. The bullets already flying fly
-on, and their hits count; the round ends once they have all landed.
+## The Ministry of Engagement
+
+The Ministry deals with robots that hide.
+
+- **Who it warns.** A robot that stays within 24 pixels of one place for 300 ticks without landing a hit is warned.
+  Every robot sees `warning`.
+- **The warning.** The Ministry's crosshairs hover over the zone, a circle of 24 pixels round where the robot kept to,
+  for 60 ticks.
+- **The shots.** Then the crosshairs fire 4 times, 6 ticks apart: first at the middle of the zone, then anywhere
+  within 16 pixels of it. Each shot takes 20 health from every robot within 16 pixels of where it lands, and scores
+  for no one.
+- **Next time.** A robot hit by them is warned sooner the next time: after 200 ticks, then 120.
+- **The count.** Landing a hit, or driving more than 24 pixels, starts the count again.
+- **One at a time.** The Ministry deals with one robot at a time.
+
+`+n` on the command line leaves the Ministry out.
+
+## How a round ends
+
+- **One robot left.** The round is decided, but on the screen it goes on for a few seconds more, the survivor alone.
+- **The time up.** This comes after 3000 ticks (`+t`), or when the clock runs out (3 minutes by default; `+m`, or a
+  league's or tournament's setting). A buzzer sounds, and robots think no more: each stops where it is, and can't
+  fire. The bullets already flying fly on, and their hits count. The round ends once they have all landed.
 
 ## When a robot goes wrong
 
-If `think` raises an exception, the robot stops where it is and thinks no more; the game goes on, and says why at
-the end. A robot that never finishes thinking stops the game: for now, ESCAPE.
+If `think` raises an exception, the robot stops where it is and thinks no more. The game goes on, and says why at
+the end. A robot that never finishes thinking stops the game until ESCAPE.
+
+## Speed
+
+The 32016 is slow, and on Panos thinking time is turns. Some guidance:
+
+- **Whole numbers are fast; fractions are slow.** Every sum with fractions is done in software, and each answer is a
+  new object. `math` is there, but a robot that uses it every turn gets fewer turns.
+- **Make tables once.** Build tables of what you need when the file is run, at the top of the file, and use them as
+  lists after that. [robots/hawk.py](../robots/hawk.py) makes tables of cosines and angles with `math`, and then works
+  in whole numbers, positions in 16ths of a pixel.
+- **Calls cost.** A function called many times a turn costs more than the same code written out where it's used.
+- **Watch it on Panos.** `+T` on the command line prints, at the end of a round, how many turns each robot had and how
+  many centiseconds it spent thinking.

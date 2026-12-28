@@ -1,0 +1,93 @@
+# Developing Class Warfare
+
+How the game is made, built and tested. To play it, or to write robots, see the [README](../README.md).
+
+The game runs on the BBC Micro's 32016 second processor, in
+[MicroPython for Acorn Panos](https://github.com/rob-smallshire/panos-micropython). The BBC Micro itself, a B+,
+draws the battle at 25 frames a second with the game's own sprite code. It moves each robot smoothly between the
+places the game sends it a few times a second, and it makes the sounds, writing the sound chip itself: the shots,
+hits and explosions the game tells it of, the Ministry's siren, and the time running out. The sprite code reaches
+the host through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host).
+
+Nothing here has run on real hardware: only in emulation, in [Beebium](https://github.com/rob-smallshire/beebium).
+
+## What's here
+
+| | |
+|---|---|
+| `classwar.py` | the game: the robots' turns, choosing, leagues and tournaments, the screen's furniture |
+| `robots/` | the robots: spinner, tracker, crawler, sniper and hawk |
+| `arenas/` | the arenas: each a text file of its walls, starts and colours, its picture, and its music ([arenas.md](arenas.md)) |
+| `cmodules/cwengine` | the engine, a MicroPython C module: the robots' bodies, the bullets, the senses, the Ministry, the moves sent to the host |
+| `cmodules/sprites` | the `sprites` module, for MicroPython on Panos |
+| `host/sprites.asm`, `include/`, `src/` | the tanks themselves: 6502 code drawing them in the host, and the C library that drives it ([sprites.md](sprites.md)) |
+| `host/music/` | the Music 5000 player, adapted from Stratagem's |
+| `tests/` | tests of the tanks: in emulation, and the host code in a 6502 simulator |
+| `examples/sprites_demo.py` | six tanks circling, with no game: the sprites alone |
+| `art/arenas/`, `tools/make-arena.py` | the arenas' pictures, and the tool that paints them and makes them into the game's |
+| `art/music/`, `tools/make-music.py`, `tools/m5/` | the arenas' music: the scores, and the tool and compiler that make each into a sideways RAM bank's image |
+| `art/logo.txt`, `tools/make-logo.py` | the logo at the top of the panel, a pixel map, made into the cells the game draws in each arena's colours (`art/logo.dat`) |
+| `classwar.cmd`, `art/splash.png`, `tools/make-splash.py` | the command file that starts the game, and the cover it shows meanwhile, made into a MODE 1 screen |
+| `tools/new-robot.py` | a new robot from a template |
+| `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
+| `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
+| `tools/make-disc.py` | the disc to play on |
+
+## Building
+
+The game needs a MicroPython built with its modules, from panos-micropython's `ports/panos`, with panos-beeb-host
+beside this repository (or `BEEB_HOST_DIRPATH` naming it):
+
+    make VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-panos-classwar
+
+and, to try battles without the screen, the same for the host:
+
+    make TARGET=host VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-host-classwar
+    build-host-classwar/micropython ~/Code/class-warfare/classwar.py robots/tracker.py robots/sniper.py
+
+On the host the game has no screen and no clock: it plays the battle and prints the results. Every option works
+there too (`+L` and `+K` print each round and the final table), which makes it the quick way to try a robot over
+many rounds.
+
+After a change to `host/sprites.asm`, make the host code again, as `src/sprites_code.c`; it needs beebasm:
+
+    uv run --project ~/Code/panos-beeb-host python ~/Code/panos-beeb-host/tools/assemble-host.py --project .
+
+## The disc
+
+    uv run --project ~/Code/panos-micropython python tools/make-disc.py
+
+makes a SCSI hard disc, `build/disc/classwar.dat` and `classwar.dsc`, with Panos and the game in a directory
+`ClassWar`. It links micropy from the Panos build, compiles the game to bytecode with mpy-cross (`classwar-mpy`,
+which starts more than a minute sooner than the source, `classwar-py`), and puts in every robot and arena.
+
+classwar-cmd shows the cover (`star load`s it into the BBC Micro's screen memory) within about 8 seconds, and the
+robots to choose from come about 40 seconds later, at 6 MHz. Reading a robot the first time takes a few seconds too,
+as MicroPython compiles it; after that it is kept for the next round.
+
+`tools/make-splash.py --preview cover.png` shows how the cover looks in MODE 1's four colours.
+
+## Tests
+
+The host code, in a 6502 simulator: drawing, moving and turning the tanks, the bullets, the clock and the scores,
+and every sound, byte by byte as written to the sound chip:
+
+    uv run --with py65 python tests/tanks_sim.py
+
+A battle in emulation, with pictures at 300 and 600 emulated seconds:
+
+    VARIANT=classwar uv run --project ~/Code/panos-micropython python tools/panos-battle.py \
+        --at 300 --at 600 --options "+a citadel" robots/tracker.py robots/sniper.py
+
+## How it works
+
+- **Turns.** The game moves in ticks. At each, one robot thinks, and then the engine moves every robot by its
+  standing orders and every bullet.
+- **Choosing the next turn.** On Panos, the next turn goes to the robot that has spent least time thinking so far
+  (only its own `think` is timed). Elsewhere, with no clock, turns go round in an order shuffled by the seed, so the
+  host's battles are the same every time.
+- **Showing it.** On the screen, each tick ends with the engine sending the host where each tank and bullet is. The
+  host glides them there over the next few fields, so the display runs at 25 frames a second however slowly the
+  32016 thinks.
+- **Timing.** `+T` reports where the time went: thinking, moving and showing, the slowest ticks, and each robot's
+  turns and thinking time.
