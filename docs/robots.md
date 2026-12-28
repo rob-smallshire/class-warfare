@@ -7,6 +7,11 @@ Write it in the Panos editor, then name its file to the game:
 
     micropy classwar-py tracker-py mine-py
 
+Or start from a template, on a computer with Python: `python3 tools/new-robot.py mine` writes `robots/mine.py`, a
+class `Mine` that already drives, sweeps, fires and dodges the Ministry, with what a robot knows and its orders
+listed in its comments (`--bare` for one whose `think` does nothing). A name is at most 10 lower case letters and
+digits, as Panos keeps it.
+
 A file can be named more than once, for more robots of its class. Up to 6 robots fight; the last left wins. They
 are told apart by colour, red, yellow and cyan, and the fourth to sixth by a second design of tank.
 

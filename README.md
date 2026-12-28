@@ -37,6 +37,7 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `tests/` | tests of the tanks: in emulation, and the host code in a 6502 simulator |
 | `examples/sprites_demo.py` | six tanks circling, with no game: the sprites alone |
 | `robots/` | four robots to fight: spinner, tracker, crawler, sniper |
+| `tools/new-robot.py` | a new robot from a template: `python3 tools/new-robot.py NAME` writes `robots/NAME.py` |
 | `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
 | `tools/make-disc.py` | a hard disc to play on, in an emulated B+ with a 32016 second processor |
