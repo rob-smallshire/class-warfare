@@ -20,6 +20,7 @@ permissions:
 
 env:
   PCC_VERSION: "0.7.0"
+  BEEBASM_VERSION: "1.10"
   PANOS_MICROPYTHON_DIRPATH: ${{ github.workspace }}/panos-micropython
 
 jobs:
@@ -60,6 +61,13 @@ jobs:
       - name: Fetch PCC
         working-directory: panos-micropython
         run: tools/fetch-pcc.sh "$PCC_VERSION" linux-x86_64
+
+      - name: Build beebasm, which the simulator's tests assemble the host code with
+        run: |
+          git clone -q --depth 1 --branch "v$BEEBASM_VERSION" https://github.com/stardot/beebasm /tmp/beebasm
+          make -s -C /tmp/beebasm/src code
+          cp /tmp/beebasm/beebasm /usr/local/bin/
+          beebasm -h | head -1
 
       - name: Test the tanks' host code, in a 6502 simulator
         working-directory: class-warfare
