@@ -21,7 +21,8 @@ class Tracker(Robot):
             self.turret_turn_rate = 12
 ```
 
-- `Robot` is there without an import, and so are `sin`, `cos`, `atan2` and `angle` ([Directions](#directions)).
+- `Robot` is there without an import, and so are `sin`, `cos`, `atan2` and `angle` ([Directions](#directions)), and
+  `randrange` and `randint` ([Random numbers](#random-numbers)).
 - The robot is called by its class's name, cut to 9 characters, unless the class sets `name = "..."`.
 - `__init__(self)`, if the class has one, is called with no arguments: see [Starting](#starting).
 - Other modules can be imported: `math`, for one (but see [Speed](#speed)).
@@ -245,6 +246,28 @@ y = self.y - distance * sin(way) // 256     # minus: y grows downwards
 
 Kept, with the tick, that is where to look again once it has gone out of sight, and, from two sightings, which way it
 is moving. [tutorial.md](tutorial.md#6-lead-the-target) leads a target that way.
+
+## Random numbers
+
+Every robot's file is given `randrange` and `randint`, which work as Python's `random` module's do. (MicroPython's
+`random` isn't in the game's MicroPython.)
+
+| Function | |
+|---|---|
+| `randrange(n)` | a whole number from 0 to `n - 1` |
+| `randrange(start, stop[, step])` | one from `range(start, stop, step)` |
+| `randint(a, b)` | one from `a` to `b`, both included |
+
+```python
+way = randrange(256)                    # a direction, anywhere round
+self.turn_rate = randint(-8, 8)         # a turn, either way
+if randrange(4) == 0:                   # one turn in 4
+    ...
+```
+
+Each robot draws from its own generator, seeded from the round's seed and its place in the round. So a battle is the
+same again with the same seed (`+s`), and the same robot draws differently in other rounds. What one robot draws
+changes nothing for another, even another of the same class.
 
 ## Orders
 

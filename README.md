@@ -242,7 +242,8 @@ tick after tick, until it changes them.
 | `self.turret_turn_rate = n` | the turret's turn on the hull, -16 to 16 |
 | `self.fire()` | a bullet the way the turret faces, when the gun is loaded |
 
-Every robot's file is given `sin`, `cos`, `atan2` and `angle`, which work in whole numbers and 256ths of a turn.
+Every robot's file is given `sin`, `cos`, `atan2` and `angle`, which work in whole numbers and 256ths of a turn,
+and `randrange` and `randint`, as Python's `random` module has them.
 [docs/robots.md](docs/robots.md#directions) has diagrams of the arena and of which way each direction is measured from.
 
 A robot can remember: it keeps whatever it puts on `self` from turn to turn. On Panos, turns are shared by thinking

@@ -278,6 +278,50 @@ class Random:
             items[i], items[j] = items[j], items[i]
 
 
+class Chance:
+    """The random numbers robots are given, randrange and randint, as Python's random module has them. Each robot has
+    its own generator, seeded from the round's seed and its place in the round, so that a battle is the same again
+    with the same seed, and what one robot draws changes nothing for another: the game makes it the current one
+    before the robot's __init__ and each of its turns. Outside a round, as a file is first run, there is one for that."""
+    current = Random(1)
+
+    @staticmethod
+    def seeded(seed, index):
+        mixed = Random((seed * 69069 + index * 362437 + 1) & 0x7FFFFFFF)
+        mixed.below(2)          # past the first, which follows the seed closely
+        return mixed
+
+
+def randrange(start, stop=None, step=1):
+    """A whole number from range(start, stop, step), at random; randrange(n), from 0 to n - 1"""
+    if stop is None:
+        start, stop = 0, start
+    if step == 0:
+        raise ValueError("step of 0")
+    n = (stop - start + step - (1 if step > 0 else -1)) // step
+    if n <= 0:
+        raise ValueError("empty range for randrange")
+    below = Chance.current.below
+    if n <= 1 << 23:            # the generator's 23 bits a draw
+        k = below(n)
+    else:
+        k, span = 0, 1          # for more, bits enough and 23 over, so that the remainder is near even
+        while span < n << 23:
+            k = (k << 23) | below(1 << 23)
+            span <<= 23
+        k %= n
+    return start + k * step
+
+
+def randint(a, b):
+    """A whole number from a to b, both included, at random"""
+    return randrange(a, b + 1)
+
+
+ROBOT_NAMES["randrange"] = randrange
+ROBOT_NAMES["randint"] = randint
+
+
 class Body:
     """The game's own record of a robot; the engine keeps where it is."""
 
@@ -426,6 +470,8 @@ class Game:
             # A robot whose __init__ raises sits the round out, still, as one whose think() raises does; a bare Robot
             # stands in for it
             broken = None
+            chance = Chance.seeded(seed, index)
+            Chance.current = chance
             try:
                 robot = cls()
             except Exception as e:
@@ -433,6 +479,7 @@ class Game:
                 broken = "%s: %s" % (type(e).__name__, e)
             body = Body(robot, index, (cls.name or cls.__name__)[:9])
             body.broken = broken
+            body.chance = chance
             self.bodies.append(body)
         self.tick = 0
         self.round = []
@@ -448,6 +495,7 @@ class Game:
 
     def think(self, body):
         robot = body.robot
+        Chance.current = body.chance
         (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hit,
          robot.ahead, robot.targets, robot.warning) = cwengine.sense(body.index)
         robot.threatened = threatened(robot)

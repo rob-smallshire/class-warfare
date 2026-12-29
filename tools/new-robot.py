@@ -59,6 +59,10 @@ HEADER = '''# {title}: a robot for Class Warfare. (Say here what it does.)
 #   sin(a), cos(a)      times 256
 #   atan2(north, east)  the direction of a step; north is minus y
 #   angle(a)            a brought into -128 to 127
+#
+# Random numbers, as Python's random module has them:
+#   randrange(n)        a whole number from 0 to n - 1
+#   randint(a, b)       one from a to b, both included
 '''
 
 SENSIBLE = '''
