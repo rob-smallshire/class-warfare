@@ -77,7 +77,7 @@ jobs:
         run: |
           make -C panos-micropython/ports/panos TARGET=host VARIANT=float \
             USER_C_MODULES="$GITHUB_WORKSPACE/class-warfare/cmodules" BUILD=build-host-classwar \
-            CC=cc CPP="cc -E" -j4
+            FROZEN_MANIFEST="$GITHUB_WORKSPACE/class-warfare/manifest.py" CC=cc CPP="cc -E" -j4
           cd class-warfare
           ../panos-micropython/ports/panos/build-host-classwar/micropython classwar.py +V
           ../panos-micropython/ports/panos/build-host-classwar/micropython classwar.py \
@@ -87,7 +87,8 @@ jobs:
       - name: Build MicroPython with the game, for Panos
         run: |
           make -C panos-micropython/ports/panos TARGET=panos VARIANT=float \
-            USER_C_MODULES="$GITHUB_WORKSPACE/class-warfare/cmodules" BUILD=build-panos-classwar -j4
+            USER_C_MODULES="$GITHUB_WORKSPACE/class-warfare/cmodules" BUILD=build-panos-classwar \
+            FROZEN_MANIFEST="$GITHUB_WORKSPACE/class-warfare/manifest.py" -j4
 
       - name: Make the discs
         working-directory: class-warfare

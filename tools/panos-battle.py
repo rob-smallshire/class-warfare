@@ -6,7 +6,8 @@
 
 Uses panos-micropython's tools/panos-test.py (PANOS_MICROPYTHON_DIRPATH, ~/Code/panos-micropython by default) to make
 a hard disc with MicroPython, which must be built with the game's modules (make VARIANT=float
-USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-panos-classwar in its ports/panos), linked on this machine, and runs
+USER_C_MODULES=~/Code/class-warfare/cmodules FROZEN_MANIFEST=$HOME/Code/class-warfare/manifest.py
+BUILD=build-panos-classwar in its ports/panos), linked on this machine, and runs
 
     micropy classwar-py [options] robots.NAME-py ...
 

@@ -41,14 +41,23 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 
 ## Building
 
-The game needs a MicroPython built with its modules, from panos-micropython's `ports/panos`, with panos-beeb-host
-beside this repository (or `BEEB_HOST_DIRPATH` naming it):
+The game needs a MicroPython built with its C modules and its Python frozen in, from panos-micropython's
+`ports/panos`, with panos-beeb-host beside this repository (or `BEEB_HOST_DIRPATH` naming it):
 
-    make VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-panos-classwar
+    make VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules \
+        FROZEN_MANIFEST=$HOME/Code/class-warfare/manifest.py BUILD=build-panos-classwar
 
 and, to try battles without the screen, the same for the host:
 
-    make TARGET=host VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules BUILD=build-host-classwar
+    make TARGET=host VARIANT=float USER_C_MODULES=~/Code/class-warfare/cmodules \
+        FROZEN_MANIFEST=$HOME/Code/class-warfare/manifest.py BUILD=build-host-classwar
+
+`manifest.py` freezes the modules `cwcommon`, `cwrobot`, `cwgame` and `cwscreen` into the program as bytecode (24
+KB): they live there, not in the heap, and nothing reads them from the disc. A change to them needs MicroPython
+built again (make doesn't see a changed manifest's flags: after adding or removing one, delete the build directory),
+unless their source is beside the script: an import looks in the script's directory before the frozen modules.
+`classwar.py` itself stays a file, `classwar-mpy`. `micropython-lib`, a submodule of MicroPython, must be checked
+out, though the game uses none of it: MicroPython's build insists.
     build-host-classwar/micropython ~/Code/class-warfare/classwar.py robots/tracker.py robots/sniper.py
 
 On the host the game has no screen and no clock: it plays the battle and prints the results. Every option works
@@ -64,12 +73,12 @@ After a change to `host/sprites.asm`, make the host code again, as `src/sprites_
     uv run --project ~/Code/panos-micropython python tools/make-disc.py
 
 makes a SCSI hard disc, `build/disc/classwar.dat` and `classwar.dsc`, with Panos and the game in a directory
-`ClassWar`. It links micropy from the Panos build, compiles the game to bytecode with mpy-cross (`classwar-mpy`
-and its modules, `cwcommon-mpy` and the rest, which start minutes sooner than the source), puts the source in the
+`ClassWar`. It links micropy from the Panos build, with the game's modules frozen in, compiles the game's start to
+bytecode with mpy-cross (`classwar-mpy`, which starts minutes sooner than the source), puts the source in the
 directory `source` (run it from the game's directory as `micropy source.classwar-py`), and puts in every robot and
 arena. The game is in modules because MicroPython compiles a module whole, in the heap: one file of all of it no
-longer fitted. The source is in its own directory because an import tries `-py` before `-mpy`: beside the bytecode
-it would be compiled instead.
+longer fitted. The source is in its own directory because an import looks in the script's directory first: beside
+`classwar-mpy`, the source would be compiled instead of the frozen modules being used.
 
 classwar-cmd shows the cover (`star load`s it into the BBC Micro's screen memory) within about 8 seconds, and the
 robots to choose from come about 40 seconds later, at 6 MHz. Reading a robot the first time takes a few seconds too,

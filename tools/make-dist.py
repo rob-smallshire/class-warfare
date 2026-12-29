@@ -279,8 +279,6 @@ def main():
     game = [
         ("micropy-rif", (work_dirpath / "micropy-classwar-rif").read_bytes(), None),
         ("classwar-mpy", make_disc.bytecode(GAME_DIRPATH / "classwar.py"), "game"),
-        *((f"{module}-mpy", make_disc.bytecode(GAME_DIRPATH / f"{module}.py"), dfs_name)
-          for module, dfs_name in zip(make_disc.GAME_MODULES, ("cwcomm", "cwrobot", "cwgame", "cwscrn"))),
         ("classwar-cmd", (GAME_DIRPATH / "classwar.cmd").read_bytes(), "start"),
         ("check-cmd", (GAME_DIRPATH / "check.cmd").read_bytes(), "check"),
         ("setup-vdu", make_splash.SETUP_VDU, "vdu"),

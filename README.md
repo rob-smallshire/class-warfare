@@ -78,8 +78,8 @@ type `py` in the directory `robots`. In the game's directory:
 | | |
 |---|---|
 | `classwar-cmd` | the command file that starts the game: `classwar` runs it |
-| `classwar-mpy` | the game, compiled, with its modules `cwcommon-mpy`, `cwrobot-mpy`, `cwgame-mpy` and `cwscreen-mpy` |
-| `micropy-rif` | MicroPython, with the game's engine and sprites built in |
+| `classwar-mpy` | the game, compiled; the rest of it is compiled into `micropy-rif` |
+| `micropy-rif` | MicroPython, with the game's engine, sprites and most of its Python built in |
 | `robots.NAME-py` | the robots, one class to a file: spinner, tracker, crawler, sniper and hawk |
 | `arenas.NAME-arn` | the arenas, as text: walls, starts, colours; with `-art`, its picture, and `-mus`, its music |
 
