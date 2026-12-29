@@ -1030,7 +1030,7 @@ static void send_scores(int now) {
 }
 
 static void send_places(int flags, int jump) {
-    struct bs_target targets[MAX_BODIES];
+    struct bs_target targets[BS_SPRITES];
     bullet_t *bullet;
     blast_t *blast;
     int i, k, count, sparks, reach, fields, turn, x, y, wreck, sound = -1;
@@ -1049,7 +1049,21 @@ static void send_places(int flags, int jump) {
         targets[i].vanish = 0;
         bodies[i].visible = bodies[i].alive;
     }
-    check(bs_target(targets, body_count, flags));
+    count = body_count;
+    if (jump) {
+        // A new round: the tanks of an earlier round with more robots hidden, or the host would go on drawing them
+        // where they were
+        for (i = body_count; i < BS_SPRITES; i++, count++) {
+            targets[count].sprite = i;
+            targets[count].x = targets[count].y = 0;
+            targets[count].hull = targets[count].turret = 0;
+            targets[count].colour = targets[count].fields = 0;
+            targets[count].hidden = 1;
+            targets[count].jump = 1;
+            targets[count].vanish = 0;
+        }
+    }
+    check(bs_target(targets, count, flags));
 
     // The bullets: one fired goes first to where it was fired from; one that stopped, to where it stopped, to vanish
     count = 0;

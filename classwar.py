@@ -1158,6 +1158,9 @@ class Screen:
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         self.music = self.load_music(game.arena)
         sprites.start()
+        # The screen under the tanks is new: the host is to save it afresh, and put back none of what it saved in an
+        # earlier round. The engine then hides that round's tanks this round hasn't, and jumps the rest to their starts
+        sprites.forget()
         if self.music and self.sound:
             sprites.music_play(True)
         cwengine.display(True, seconds)
