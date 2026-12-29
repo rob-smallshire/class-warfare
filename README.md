@@ -162,9 +162,9 @@ UP and DOWN choose a setting, LEFT and RIGHT change it, and RETURN starts:
 - **Then**: start a new tournament when this one ends, or stop.
 
 The robots are drawn into heats, as even as the numbers allow. Each heat's winner goes through to the next stage,
-drawn again, to the semi-finals and the final. When the numbers leave a robot over, it goes through without
-playing (a bye: "through unopposed" on the screen), and byes go to robots that haven't had one. A heat with no one ahead on points goes to the robot
-first in the results: alive, then on health.
+drawn again, to the semi-finals and the final. When the numbers leave a robot over, it goes through without playing
+(a bye: "through unopposed" on the screen), and byes go to robots that haven't had one. A heat with no one ahead on
+points goes to the robot first in the results: alive, then on health.
 
 ## A league
 
