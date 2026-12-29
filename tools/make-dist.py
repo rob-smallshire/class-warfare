@@ -18,19 +18,28 @@ VERSION, which bump-my-version keeps (.bumpversion.toml): 2026.1 gives, with _ f
                               The music too, if it fits, or else on classwar-2026_1-music.adl
   classwar-2026_1-source.adl  the source, the same way
   classwar-2026_1.zip         everything, in one directory ClassWar, for an Econet file server: nothing to install
+  classwar-2026_1.beebium-preset
+                              a machine for Beebium, the emulator: a 128K Model B+ with the Large 32016 Second
+                              Processor (10 MHz, 4 MB) and a Music 5000, and a hard disc with Panos and the game,
+                              that starts Panos in the game's directory. The Panos is Daniel's 1.4f1, with Acorn's
+                              faults fixed (github.com/drdpj/panos-modula2-fixed), on Beebium's own Panos disc
 
 How Panos names files on each filing system is in acorn-32016-notes, filing-systems/names.md, and what to watch for
 in making discs and archives in guides/discs-and-archives.md. tools/check-dist.py installs from them in emulation.
 """
 
 import argparse
+import hashlib
 import importlib.util
+import json
 import math
 import os
 import re
 import shutil
 import subprocess
 import sys
+import urllib.request
+import zipfile
 from pathlib import Path
 
 GAME_DIRPATH = Path(__file__).resolve().parent.parent
@@ -43,6 +52,12 @@ INSTALL_SECTORS = 16                 # room kept on each DFS side for its instal
 ADL_BYTES = 640 * 1024
 ADL_SPARE = 24 * 1024                # what an ADL's directories and map take, at most, for the game's tree
 STAMP = "1986-12-20T12:00:00"        # Panos 1.40 shows no date for 2026
+# Daniel's fixed Panos: its disc 1 has the new PanosData, which is all its Upgrade puts on a hard disc
+FIXED_PANOS_URL = ("https://github.com/drdpj/panos-modula2-fixed/releases/download/v1.4f1/"
+                   "panos-1.4f1-disc-1.dsd")
+FIXED_PANOS_SHA256 = "5d553904f0c7118c281cf5f9c3389f106b82932dae5e33e3432e777889478656"
+PRESET_BASE = "model-b-plus-large-32016-copro"      # Beebium's: its hard disc, ROMs and second processor
+THUMBNAIL_SIZE = (680, 540)                          # as Beebium's own presets' pictures
 WIDEST = 78                          # the lines of the readmes, shown on Panos's 80 columns
 
 
@@ -103,6 +118,104 @@ def licence(make_dist):
         "",
         micropython,
     ])
+
+
+def fixed_panos_data(download_dirpath):
+    """PanosData from Daniel's Panos 1.4f1 disc 1, fetched once into DOWNLOAD_DIRPATH: (the bytes, the load
+    address, the exec address)"""
+    from oaknut.dfs import DFS
+
+    disc_filepath = download_dirpath / FIXED_PANOS_URL.rpartition("/")[2]
+    if not disc_filepath.exists():
+        download_dirpath.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(FIXED_PANOS_URL) as response:
+            disc_filepath.write_bytes(response.read())
+    if hashlib.sha256(disc_filepath.read_bytes()).hexdigest() != FIXED_PANOS_SHA256:
+        sys.exit(f"make-dist: {disc_filepath} isn't the Panos 1.4f1 disc 1 expected: delete it to fetch it again")
+    with DFS.from_file(disc_filepath, side=0) as disc:
+        path = disc.root / "$.PanData"
+        status = path.stat()
+        return path.read_bytes(), status.load_address, status.exec_address
+
+
+def preset(preset_filepath, files, game_version, panos_data, cover, disc, work_dirpath):
+    """A Beebium preset: PRESET_BASE's machine as a 128K Model B+ with a Music 5000, and its hard disc with the fixed
+    Panos and FILES in $.ClassWar, which boots: the BBC's !BOOT starts Panos, and Panos's own startup, $.!Panos,
+    ends in the game's directory. COVER, the splash screen's picture, is its thumbnail."""
+    import beebium.server
+    from oaknut.adfs import ADFS
+
+    unpacked_dirpath = work_dirpath / "preset"
+    unpacked_dirpath.mkdir()
+    with zipfile.ZipFile(Path(beebium.server.preset_dirpath()) / f"{PRESET_BASE}.beebium-preset") as base:
+        document = json.loads(base.read("preset.json"))
+        hard_disc = next(extension["config"] for extension in document["extensions"]
+                         if extension["name"] == "scsi-hard-disc")
+        stem = hard_disc["image"].rpartition(".")[0]
+        for suffix in (".dat", ".dsc"):
+            (unpacked_dirpath / f"classwar{suffix}").write_bytes(base.read(stem + suffix))
+    hard_disc["image"] = "classwar.dat"
+    image_filepath = unpacked_dirpath / "classwar.dat"
+
+    directories = set()
+    for panos_name, _, _ in files:
+        *parts, leaf = panos_name.split(".")
+        path = "ClassWar"
+        for part in [*parts, "_" + leaf.rpartition("-")[2]]:
+            path += "." + part
+            directories.add(path)
+    for directory in ["ClassWar"] + sorted(directories, key=lambda path: (path.count("."), path)):
+        disc("mkdir", f"{image_filepath}:{directory}")
+        disc("set-datestamp", f"{image_filepath}:{directory}", STAMP)
+    for panos_name, data, _ in files:
+        *parts, leaf = panos_name.split(".")
+        name, _, kind = leaf.rpartition("-")
+        filepath = work_dirpath / "tree" / "preset" / panos_name
+        filepath.parent.mkdir(parents=True, exist_ok=True)
+        filepath.write_bytes(data)
+        disc("put", "--meta-format", "none", "--filetype", "0xfff", "--datestamp", STAMP, "--access", "WR/R",
+             f"{image_filepath}:{'.'.join(['ClassWar', *parts, '_' + kind, name])}", filepath)
+
+    data, load_address, exec_address = panos_data
+    with ADFS.from_file(image_filepath) as hard:
+        # As Upgrade does, less the copy of the old one
+        path = hard.root / "PanosLib" / "PanosData"
+        path.write_bytes(data)
+        path.set_load_address(load_address)
+        path.set_exec_address(exec_address)
+        startup = hard.root / "!Panos"
+        startup.write_bytes(startup.read_bytes().rstrip(b"\n") + text([
+            "",
+            "$",
+            "$ . Class Warfare's: start in its directory",
+            "$ set dir adfs::0.$.ClassWar",
+            f"$ .echo Class Warfare {game_version}. To play, type: classwar",
+        ]))
+        (hard.root / "!BOOT").write_bytes(b"*Panos\r")
+        hard.boot_option = 3        # *EXEC !BOOT
+
+    document.update({
+        "model": "model-b-plus-128k",
+        "name": f"Class Warfare {game_version}",
+        "release_date": "1986",
+        "description": "Class Warfare on Panos 1.4f1: 128K Model B+, Large 32016 Second Processor (10 MHz, 4 MB), "
+                       "Music 5000, and a hard disc with the game in adfs::0.$.ClassWar",
+        "startup": {"auto_boot": True},
+    })
+    document.pop("machine_description", None)
+    document["extensions"].append({"name": "hybrid-music-5000"})
+    (unpacked_dirpath / "preset.json").write_text(json.dumps(document, indent=2) + "\n")
+
+    from PIL import Image
+    picture = cover.convert("RGB")
+    picture.thumbnail(THUMBNAIL_SIZE, Image.LANCZOS)
+    thumbnail = Image.new("RGB", THUMBNAIL_SIZE)
+    thumbnail.paste(picture, ((THUMBNAIL_SIZE[0] - picture.width) // 2, (THUMBNAIL_SIZE[1] - picture.height) // 2))
+    thumbnail.quantize(256).save(unpacked_dirpath / "thumbnail.png", optimize=True)
+
+    server_filepath = beebium.server.executable_filepath()
+    subprocess.run([server_filepath, "model-b-plus-128k", "export-preset", unpacked_dirpath, "--output",
+                    preset_filepath], check=True, stdout=subprocess.DEVNULL)
 
 
 def main():
@@ -341,6 +454,10 @@ def main():
                                                   [f"$ .echo The source is in <Dir>: micropy classwar-py"]), None)]
     tree(out_dirpath / f"{stem}-source.adl", files, True)
     tree(out_dirpath / f"{stem}.zip", game + music + source + common, False)
+    preset(out_dirpath / f"{stem}.beebium-preset", game + music + source + common, game_version,
+           fixed_panos_data(GAME_DIRPATH / "build" / "downloads"), Image.open(GAME_DIRPATH / "art" / "splash.png"),
+           disc, work_dirpath)
+    made.append(out_dirpath / f"{stem}.beebium-preset")
 
     for filepath in made:
         print(f"{filepath.stat().st_size:8d}  {filepath.relative_to(GAME_DIRPATH)}")

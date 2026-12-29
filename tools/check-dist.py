@@ -11,6 +11,8 @@ Then on the Large 32016 Second Processor, the Cambridge Workstation's 10 MHz boa
 floppies (1.40, for the 6 MHz board, has no floppy driver): the game's ADFS floppy in drive 0, which Panos calls
 adfs::4, and its install, the source's, and the game played on the hard disc. The zip is not tried, as Beebium has no
 file server set up for Panos. The preset and the harness are panos-micropython's (PANOS_MICROPYTHON_DIRPATH).
+
+Last, the game's own Beebium preset: it must start Panos 1.4f1 by itself, in the game's directory, and play.
 """
 
 import argparse
@@ -19,6 +21,7 @@ import os
 import re
 import shutil
 import sys
+import time
 from pathlib import Path
 
 GAME_DIRPATH = Path(__file__).resolve().parent.parent
@@ -40,6 +43,7 @@ def main():
     parser.add_argument("--work", type=Path, default=GAME_DIRPATH / "build" / "check-dist")
     parser.add_argument("--speed", default="50")
     parser.add_argument("--adfs-only", action="store_true", help="only the ADFS floppies, on the 10 MHz board")
+    parser.add_argument("--preset-only", action="store_true", help="only the Beebium preset")
     arguments = parser.parse_args()
     panos_test = load("panos_test", MICROPYTHON_DIRPATH / "tools" / "panos-test.py")
     version = re.search(r'^VERSION = "([0-9.]+)"', (GAME_DIRPATH / "classwar.py").read_text(), re.MULTILINE).group(1)
@@ -56,6 +60,39 @@ def main():
     if not game_discs:
         sys.exit(f"check-dist: no {stem}-N.ssd in dist: run tools/make-dist.py")
     failures = 0
+
+    def booted(preset_filepath):
+        """The game's preset, as it starts: nothing typed until Panos says how to play"""
+        nonlocal failures
+        machine_dirpath = work_dirpath / "preset"
+        (machine_dirpath / "console").mkdir(parents=True)
+        os.environ["BEEBIUM_CONSOLE_DIRPATH"] = str(machine_dirpath / "console")
+        from beebium.console.session import Console
+        console = Console.launch("check-dist-preset", preset=str(preset_filepath), model="model-b-plus-128k",
+                                 server_args=["--speed", arguments.speed])
+        panos = panos_test.Panos(machine_dirpath, arguments.speed)
+        panos.console = console
+        try:
+            started = time.time()
+            while "To play, type: classwar" not in console.screen() and time.time() - started < 600:
+                time.sleep(2)
+            screen = console.screen()
+            print(f"-> (the preset, started)\n{screen.rstrip()}", flush=True)
+            for expected in ("Panos 1.4f1", "adfs::0.$.ClassWar", f"Class Warfare {version}. To play, type: classwar"):
+                if expected not in screen:
+                    print(f"check-dist: the preset's start did not give {expected!r}")
+                    failures += 1
+
+            def step(line, timeout=600):
+                text, at_prompt, seconds = panos.run(line, timeout=timeout)
+                print(f"-> {line}    ({seconds:.0f} s)\n{text.rstrip()}", flush=True)
+                if not at_prompt:
+                    sys.exit("check-dist: no prompt")
+                return text.replace("\r", "")
+
+            play(step)
+        finally:
+            panos.stop()
 
     def machine(preset, body):
         """Start PRESET on a fresh copy of its hard disc, start Panos, and run BODY."""
@@ -126,9 +163,11 @@ def main():
         expect(step("adfs::4.$.ClassWar.install"), "The source is in", "installing the source's ADL")
         play(step)
 
-    if not arguments.adfs_only:
+    if not (arguments.adfs_only or arguments.preset_only):
         machine(panos_test.PRESET, floppies)
-    machine(LARGE_PRESET, adfs_floppies)
+    if not arguments.preset_only:
+        machine(LARGE_PRESET, adfs_floppies)
+    booted(work_dirpath / f"{stem}.beebium-preset")
     print("check-dist: all as expected" if failures == 0 else f"check-dist: {failures} failed")
     sys.exit(1 if failures else 0)
 

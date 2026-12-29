@@ -232,7 +232,8 @@ class Arena:
         self.name = robot_name(filename)
         self.palette = PALETTE
         try:
-            text = open(filename).read()
+            with open(filename) as file:
+                text = file.read()
         except OSError:
             raise ValueError("can't read %s" % filename)
         rows = []
@@ -1204,7 +1205,8 @@ def beside_game(game_filename, dirname):
 def load(filename):
     """The Robot subclasses that a file defines."""
     try:
-        source = open(filename).read()
+        with open(filename) as file:
+            source = file.read()
     except OSError:
         raise ValueError("can't read %s" % filename)
     namespace = {"Robot": Robot, "__name__": filename}

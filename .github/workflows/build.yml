@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  PCC_VERSION: "0.7.0"
+  PCC_VERSION: "0.8.0"
   BEEBASM_VERSION: "1.10"
   PANOS_MICROPYTHON_DIRPATH: ${{ github.workspace }}/panos-micropython
 
@@ -153,8 +153,12 @@ jobs:
 
           - \`classwar-$v.zip\`: everything, in a directory \`ClassWar\`, to unpack there with SparkFS, SparkPlug or another archiver that keeps Acorn file information. Nothing to install.
 
+          For Beebium, the emulator:
+
+          - \`classwar-$v.beebium-preset\`: a 128K B+ with the Large 32016 Second Processor and a Music 5000, and a hard disc with the game on [Panos 1.4f1](https://github.com/drdpj/panos-modula2-fixed), Daniel's Panos with Acorn's faults fixed. It starts Panos by itself, in the game's directory. Import it into Beebium's presets, or start it with \`beebium-server model-b-plus-128k --preset classwar-$v.beebium-preset\`.
+
           Then, in the game's directory (\`set dir adfs::0.\$.ClassWar\`), type \`classwar\`. Each disc's \`readme-txt\` says more, and the [README](https://github.com/rob-smallshire/class-warfare#readme) says how to play and to write robots.
 
-          The discs were installed from, and a round played, in emulation, in Beebium. The game hasn't been run on real hardware yet.
+          The discs were installed from, the preset started, and a round played on each, in emulation, in Beebium. The game hasn't been run on real hardware yet.
           NOTES
           gh release create "$TAG" --verify-tag --title "Class Warfare ${TAG#v}" --notes-file notes.md dist/*

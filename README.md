@@ -42,6 +42,7 @@ hard disc, and as a zip for an Econet file server. Each file's name has the vers
 | `classwar-VERSION.adl` | the game and its music, on an ADFS floppy, for a 32016 at 8 or 10 MHz |
 | `classwar-VERSION-source.adl` | the source, the same way |
 | `classwar-VERSION.zip` | everything, in a directory `ClassWar`, to unpack on a file server with SparkFS or SparkPlug: nothing to install |
+| `classwar-VERSION.beebium-preset` | a whole machine for Beebium, with the game installed: nothing to install |
 
 From the DFS floppies, put disc 1 in drive 0 and, at the Panos prompt:
 
@@ -56,7 +57,15 @@ in each next disc and type the line the one before it gives; then the music's an
 Each disc's `readme-txt` says the same: `copy dfs::0.readme-txt` shows it. The game gives its version on the choosing
 screen, and for `micropy classwar-mpy +V`.
 
-For Beebium, `tools/make-disc.py` makes a whole hard disc image with Panos and the game on it
+The Beebium preset is a 128K B+ with the Large 32016 Second Processor (10 MHz, 4 MB) and a Music 5000, and a hard
+disc with Panos and the game. The Panos is Daniel's [Panos 1.4f1](https://github.com/drdpj/panos-modula2-fixed),
+Acorn's with 86 of its faults fixed. It starts Panos by itself, in the game's directory, so all there is to type is
+`classwar`. Import it into Beebium's presets, or start it as it is:
+
+    beebium-server model-b-plus-128k import-preset classwar-VERSION.beebium-preset
+    beebium-server model-b-plus-128k --preset classwar-VERSION.beebium-preset
+
+To make a hard disc image of your own, with Panos and the game as you build it, see `tools/make-disc.py`
 ([docs/development.md](docs/development.md)).
 
 ## Finding your way
