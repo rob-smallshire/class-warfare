@@ -1,7 +1,8 @@
-# Class Warfare arena. A square in a 1970s Soviet town: panel blocks, fences, barriers, a monument.
-# 32 rows of 32 cells, 8 pixels square: # a wall, . open, 1 to 6 where robots start, in pairs a half
-# turn apart (1 and 2, 3 and 4, 5 and 6). The cells round the edge are walls. The picture, bloc.art, is
-# made by tools/make-arena.py from art/arenas/NAME.png.
+# Class Warfare arena. A square in a 1970s Soviet town: panel blocks, fences, concrete barriers, their arms barbed
+# wire that shells cross, a monument.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and the
+# radar pass over it), . open, 1 to 6 where robots start, in pairs a half turn apart (1 and 2, 3 and 4, 5 and 6). The
+# cells round the edge are walls. The picture, bloc.art, is made by tools/make-arena.py from art/arenas/bloc.png.
 name Eastern Bloc
 palette 0 1 3 6
 
@@ -14,9 +15,9 @@ palette 0 1 3 6
 ##.............................#
 ##.....#####........#####......#
 ##.....#####........#####......#
-##.....##..............##......#
-##.....##..............##......#
-##.....##..............##......#
+##.....~~..............~~......#
+##.....~~..............~~......#
+##.....~~..............~~......#
 ##.............................#
 ##.............................#
 ##............####.............#
@@ -25,9 +26,9 @@ palette 0 1 3 6
 #.............####............##
 #.............................##
 #.............................##
-#......##..............##.....##
-#......##..............##.....##
-#......##..............##.....##
+#......~~..............~~.....##
+#......~~..............~~.....##
+#......~~..............~~.....##
 #......#####........#####.....##
 #......#####........#####.....##
 #.............................##

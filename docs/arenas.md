@@ -11,13 +11,14 @@ a half turn apart (`1` and `2`, `3` and `4`, `5` and `6`); the newer four are no
 ones, inside the walls or already processed, and the luck of the draw decides who is born there. The cells round the
 edge are walls.
 
-A barrier is water, a ditch, wire or a track pit: a tank can't drive across it, so `ahead`, `wall()` and
-`bumped` count it as they count a wall, but shells fly over it and the radar sees across it.
+Every arena but the Lunar Plain has some. A barrier is water, a ditch, wire, railings, a conveyor or a track pit: a
+tank can't drive across it, so `ahead`, `wall()` and `bumped` count it as they count a wall, but shells fly over it
+and the radar sees across it. Robots find each other sooner, and the Ministry has less to do.
 
 [The gallery](gallery.md) shows them all. The standard eight: Eastern Bloc, Walled Garden, The Works, Lunar Plain;
 The Gauntlet, a queue snaking down to the processing hall; The Citadel, the Ministry's headquarters by night, walls
 within walls; Panopticon, a watchtower over a yard and the wings off it; and Members Only, a golf club, the members
-in their grounds and everyone else on the course. The six extras, each with barriers: Checkpoint, a divided city;
+in their grounds and everyone else on the course. The six extras: Checkpoint, a divided city;
 Havana, the town round its bay; The DMZ, fought across the line; Archipelago, islands joined by bridges; The
 Collective, fields cut by ditches; and The Metro, a palace underground.
 

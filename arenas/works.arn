@@ -1,7 +1,8 @@
-# Class Warfare arena. A factory floor: a pillar, long benches, a machine in each corner.
-# 32 rows of 32 cells, 8 pixels square: # a wall, . open, 1 to 6 where robots start, in pairs a half
-# turn apart (1 and 2, 3 and 4, 5 and 6). The cells round the edge are walls. The picture, works.art, is
-# made by tools/make-arena.py from art/arenas/NAME.png.
+# Class Warfare arena. A factory floor: a pillar, a machine in each corner, and two long conveyors, which shells fly
+# over but tanks can't cross.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and the
+# radar pass over it), . open, 1 to 6 where robots start, in pairs a half turn apart (1 and 2, 3 and 4, 5 and 6). The
+# cells round the edge are walls. The picture, works.art, is made by tools/make-arena.py from art/arenas/works.png.
 name The Works
 palette 0 5 6 3
 
@@ -15,18 +16,18 @@ palette 0 5 6 3
 #.....................#####....#
 #.....................#####....#
 #.....................#####....#
-#....##############............#
-#....##############............#
-#....##############............#
+#....~~~~~~~~~~~~~~............#
+#....~~~~~~~~~~~~~~............#
+#....~~~~~~~~~~~~~~............#
 #..............................#
 #..............................#
 #..5...........................#
 #...........................6..#
 #..............................#
 #..............................#
-#............##############....#
-#............##############....#
-#............##############....#
+#............~~~~~~~~~~~~~~....#
+#............~~~~~~~~~~~~~~....#
+#............~~~~~~~~~~~~~~....#
 #....#####.....................#
 #....#####.....................#
 #....#####.....................#

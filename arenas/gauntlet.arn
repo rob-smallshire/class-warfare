@@ -1,9 +1,10 @@
-# Class Warfare arena. A Compliance Processing Centre: a queue snaking down between barriers, slits for
-# shells in them, to the processing hall, past ID booths at the lanes' sides. Unfair: one starts processed,
-# in the hall; the rest queue.
-# 32 rows of 32 cells, 8 pixels square: # a wall, . open, 1 to 6 where robots start: a round uses the first
-# as many as it has robots (one more if that is odd), each robot given one of them at random. The cells round the edge are walls. The
-# picture, gauntlet.art, is made by tools/make-arena.py from art/arenas/gauntlet.png.
+# Class Warfare arena. A Compliance Processing Centre: a queue snaking down between barriers, steel ends and the belts
+# of the queue between, which shells cross; past ID booths at the lanes' sides, to the processing hall. Unfair: one
+# starts processed, in the hall; the rest queue.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and the
+# radar pass over it), . open, 1 to 6 where robots start: a round uses the first as many as it has robots (one more if
+# that is odd), each robot given one of them at random. The cells round the edge are walls. The picture, gauntlet.art,
+# is made by tools/make-arena.py from art/arenas/gauntlet.png.
 name The Gauntlet
 palette 1 0 3 7
 
@@ -14,24 +15,24 @@ palette 1 0 3 7
 #..............................#
 #..............................#
 #..............................#
-#########.########.#######.....#
-#########.########.#######.....#
+###~~~~~~.~~~~~~~~.~~~~~~~.....#
+###~~~~~~.~~~~~~~~.~~~~~~~.....#
 #..............................#
 #..............................#
 #...5..........................#
 #..............................#
 #...................##.........#
 #...................##.........#
-#.....########.########.########
-#.....########.########.########
+#.....~~~~~~~~.~~~~~~~~.~~~~~###
+#.....~~~~~~~~.~~~~~~~~.~~~~~###
 #..............................#
 #..............................#
 #...3..........................#
 #..............................#
 #.........##...................#
 #.........##...................#
-########.###########....########
-########.###########....########
+##~~~~~~.#~~~~~~~~~#....########
+##~~~~~~.#~~~~~~~~~#....########
 #..............................#
 #.......##.....##..............#
 #.......##.....##..............#

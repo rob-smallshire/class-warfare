@@ -135,19 +135,21 @@ class Canvas:
                     self.put(left + dx, top + dy, colours[ch])
 
 
-def components(arena):
-    """The walls as groups of joined cells, each a set of (c, r), the edge's group first"""
+def components(arena, kind=None):
+    """The walls as groups of joined cells, each a set of (c, r), the edge's group first; or, with KIND
+    arena.barrier, the barriers"""
+    kind = kind or arena.wall
     seen, groups = set(), []
     for r in range(ROWS):
         for c in range(COLS):
-            if arena.wall(c, r) and (c, r) not in seen:
+            if kind(c, r) and (c, r) not in seen:
                 group, todo = set(), [(c, r)]
                 seen.add((c, r))
                 while todo:
                     cc, rr = todo.pop()
                     group.add((cc, rr))
                     for nc, nr in ((cc + 1, rr), (cc - 1, rr), (cc, rr + 1), (cc, rr - 1)):
-                        if 0 <= nc < COLS and 0 <= nr < ROWS and arena.wall(nc, nr) and (nc, nr) not in seen:
+                        if 0 <= nc < COLS and 0 <= nr < ROWS and kind(nc, nr) and (nc, nr) not in seen:
                             seen.add((nc, nr))
                             todo.append((nc, nr))
                 groups.append(group)
@@ -446,6 +448,7 @@ def theme_bloc(canvas, arena, seed):
         corner = max(cells, key=lambda cell: sum((cell[0] + dc, cell[1] + dr) in group
                                                 for dc in (-1, 0, 1) for dr in (-1, 0, 1)))
         paint_star(canvas, corner[0] * CELL + 4, corner[1] * CELL + 2, 4.5, red, red, red)
+    paint_barriers(canvas, arena, "fence", (yellow, concrete, yellow))     # barbed wire
     if monument:
         cx, cy, half = monument
         for step in range(4):                        # the plinth's steps, wider than its block
@@ -611,6 +614,7 @@ def theme_garden(canvas, arena, seed):
         if all(not canvas.wall_at(x + dx, y + dy) for dx in range(-2, 5) for dy in range(-2, 5)) and \
                 smooth_noise(x, y, 16.0, seed + 5) > 0.58:
             canvas.sprite(x, y, flower, {"y": yellow, "r": red})
+    paint_barriers(canvas, arena, "pond", (yellow, green, yellow, red))   # a lily pond
 
 
 def theme_works(canvas, arena, seed):
@@ -668,6 +672,7 @@ def theme_works(canvas, arena, seed):
                     if not all(near) and all(canvas.wall_at(x + dx, y + dy) for dx, dy in
                                              ((0, offset - 1), (0, 1 - offset), (offset - 1, 0), (1 - offset, 0))):
                         canvas.put(x, y, pipe if (x + y) % 23 else hazard)
+    paint_barriers(canvas, arena, "belt", (hazard, pipe, panel))              # conveyors
     paint_shadows(canvas, pipe, 5)
 
 
@@ -960,6 +965,110 @@ def barrier_pixels(arena):
     return group_pixels({(c, r) for r in range(ROWS) for c in range(COLS) if arena.barrier(c, r)})
 
 
+def barrier_runs(arena):
+    """Each barrier cell's way and place in its barrier: {(c, r): (along_row, offset, thickness)}, ALONG_ROW true if
+    its run along the row is longer than down its column, OFFSET how many pixels from the barrier's near side its
+    cell starts, THICKNESS the barrier's, in pixels, across its way"""
+    def run(c, r, dc, dr):
+        n = 1
+        while arena.barrier(c + dc * n, r + dr * n):
+            n += 1
+        return n
+
+    way = {}
+    for r in range(ROWS):
+        for c in range(COLS):
+            if arena.barrier(c, r):
+                across = run(c, r, 1, 0) + run(c, r, -1, 0) - 1
+                down = run(c, r, 0, 1) + run(c, r, 0, -1) - 1
+                way[(c, r)] = across >= down
+    runs = {}
+    for (c, r), along_row in way.items():
+        dc, dr = (0, 1) if along_row else (1, 0)
+        before = 0
+        while way.get((c - dc * (before + 1), r - dr * (before + 1))) == along_row:
+            before += 1
+        after = 0
+        while way.get((c + dc * (after + 1), r + dr * (after + 1))) == along_row:
+            after += 1
+        runs[(c, r)] = (along_row, before * CELL, (before + after + 1) * CELL)
+    return runs
+
+
+def paint_barriers(canvas, arena, style, colours, cells=None):
+    """The barrier cells, or CELLS of them, in STYLE, of COLOURS (in that style's order): 'rails' (rail, bar,
+    shadow), railings and bars the floor shows through; 'fence' (post, mesh, barb), wire mesh between posts, barbed
+    along its sides; 'rope' (post, belt, outline), a queue's posts and belts; 'belt' (frame, roller, box), a
+    conveyor; 'pond' (rim, pad, flower, fish), water of colour 0, lily pads; 'hedge' (top, speckle), a low box hedge
+    of colour 0"""
+    runs = barrier_runs(arena)
+    for (c, r), (along_row, offset, thickness) in runs.items():
+        if cells is not None and (c, r) not in cells:
+            continue
+        for y in range(r * CELL, r * CELL + CELL):
+            for x in range(c * CELL, c * CELL + CELL):
+                u = x if along_row else y                                       # along the barrier
+                v = (y - r * CELL if along_row else x - c * CELL) + offset      # across it
+                last = thickness - 1
+                if style == "rails":
+                    rail, bar, shadow = colours
+                    if v in (1, last - 1) or u % 16 in (0, 1):
+                        canvas.put(x, y, rail)
+                    elif 1 < v < last - 1 and u % 4 == 0:
+                        canvas.put(x, y, bar)
+                    elif v == last and u % 4 in (0, 1):
+                        canvas.put(x, y, shadow)
+                elif style == "fence":
+                    post, mesh, barb = colours
+                    if u % 16 in (0, 1):
+                        canvas.put(x, y, post)
+                    elif v in (0, last):
+                        canvas.put(x, y, barb if (u // 2) % 3 != 0 else 0)
+                    elif (u + v) % 4 == 0 or (u - v) % 4 == 0:
+                        canvas.put(x, y, mesh)
+                elif style == "rope":
+                    post, belt, outline = colours
+                    middle = v % CELL
+                    pu = u % 24
+                    if 9 <= pu <= 14 and 1 <= middle <= 6:
+                        edge = pu in (9, 14) or middle in (1, 6)
+                        canvas.put(x, y, outline if edge else post)
+                    elif middle in (3, 4):
+                        canvas.put(x, y, belt)
+                    elif middle == 5 and dots(x, y, 8):
+                        canvas.put(x, y, outline)
+                elif style == "belt":
+                    frame, roller, box = colours
+                    if v in (0, last):
+                        canvas.put(x, y, frame if (u // 3) % 2 else 0)
+                    elif u % 4 == 0:
+                        canvas.put(x, y, roller)
+                    else:
+                        canvas.put(x, y, 0)
+                    if (u // 12) % 5 == 2 and 2 <= v <= last - 2 and 2 <= u % 12 <= 9:
+                        canvas.put(x, y, box if (u % 12) not in (2, 9) and v not in (2, last - 2) else 0)
+                elif style == "pond":
+                    rim, pad, flower, fish = colours
+                    canvas.put(x, y, 0)
+                elif style == "hedge":
+                    top, speckle = colours
+                    canvas.put(x, y, speckle if v in (0, last) or u % 8 == 0 or dots(x, y, 10) else
+                               top if dots(x, y, 4) else 0)
+    if style == "pond":
+        pixels = group_pixels(cells if cells is not None else set(runs))
+        for x, y in pixels:
+            if any(p not in pixels for p in ((x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1))):
+                canvas.put(x, y, rim)
+            elif smooth_noise(x, y, 5.0, 77) > 0.7:
+                canvas.put(x, y, pad if (x + y) % 5 else 0)
+            elif noise(x, y, 78) < 0.012:
+                canvas.put(x, y, flower)
+        left, top = min(x for x, _ in pixels), min(y for _, y in pixels)
+        for k, (fx, fy) in enumerate(((left + 7, top + 9), (left + 20, top + 22))):
+            canvas.rect(fx, fy, fx + 4, fy + 1, fish)
+            canvas.put(fx - 1, fy if k else fy + 1, fish)
+
+
 def chevron(canvas, cx, cy, direction, colour, size=5):
     """An arrow head on the floor, pointing DIRECTION: (1, 0) east, (0, 1) south, and so on"""
     dx, dy = direction
@@ -1046,6 +1155,7 @@ def theme_gauntlet(canvas, arena, seed):
     def face(x, v):
         return black if v == FACE - 1 else yellow if ((x + v) // 3) % 2 == 0 else black
     paint_solid(canvas, walls - booth_pixels, top, face)
+    paint_barriers(canvas, arena, "rope", (white, yellow, black))          # the queue belts
     paint_shadows(canvas, black, 7)
     for group in booths:                             # ID booths, or the hall's desks
         left, top_, right, bottom = bounds(group)
@@ -1133,6 +1243,7 @@ def theme_citadel(canvas, arena, seed):
         lit = v in (1, 2) and x % 6 in (1, 2) and noise(x // 6, v, seed + 4) < 0.45
         return white if lit else black
     paint_solid(canvas, walls, top, face)
+    paint_barriers(canvas, arena, "rails", (white, cyan, black))           # railings, grilles
     paint_shadows(canvas, black, 8, 6)
     # Towers at the curtain's corners: square roofs over the walls, a searchlight on each
     for cx, cy in ((44, 44), (211, 44), (44, 211), (211, 211)):
@@ -1227,6 +1338,7 @@ def theme_panopticon(canvas, arena, seed):
         return 0 if v == FACE - 1 else red if (x // 4 + v) % 2 else 0
     paint_solid(canvas, blocks, block_top, block_face)
     paint_solid(canvas, walls - blocks - tower, wire_top, wire_face)
+    paint_barriers(canvas, arena, "rails", (white, yellow, red))         # bars
     paint_shadows(canvas, red, 5)
     # The doors: hazard stripes on the wall either side of each
     for y in range(SIZE):
@@ -1317,7 +1429,7 @@ def theme_members(canvas, arena, seed):
     for k in range(1, 9):
         canvas.put(gx + k, gy + k // 2, black)
     # The walls: the estate's stone wall round the edge; the hedge round the grounds
-    clubhouse = next(group for group in groups if (12, 2) in group)
+    clubhouse = next(group for group in groups if (13, 2) in group)
     walls = wall_pixels(arena, groups[0])
     estate = {(x, y) for x, y in walls if x < 8 or y < 8 or x >= SIZE - 8 or y >= SIZE - 8}
 
@@ -1353,8 +1465,14 @@ def theme_members(canvas, arena, seed):
     canvas.rect(x1 - 30, y0 - 7, x1 - 30, ridge, black)
     canvas.rect(x1 - 29, y0 - 7, x1 - 23, y0 - 4, yellow)
     # The pond and the bunkers, lumpy; the spinneys, trees
-    others = [group for group in groups[1:] if group is not clubhouse]
-    pond = max(others, key=len)
+    # The pond and the bunkers are barriers, as the low hedge across the grounds' front is, which meets the hedges
+    barriers = components(arena, arena.barrier)
+    hedges = [group for group in barriers
+              if any((c + dc, r) in groups[0] for c, r in group for dc in (-1, 1))]
+    paint_barriers(canvas, arena, "hedge", (yellow, black), set().union(*hedges))
+    others = [group for group in groups[1:] if group is not clubhouse] + \
+        [group for group in barriers if group not in hedges]
+    pond = max((group for group in barriers if group not in hedges), key=len)
     shadow = set()
     for index, group in enumerate(others):
         left, top, right, bottom = bounds(group)

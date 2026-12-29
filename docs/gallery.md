@@ -4,8 +4,9 @@ Every arena in Class Warfare, as the screen shows it. The standard eight come wi
 on a disc of their own. Click a picture to read about its arena. [docs/arenas.md](arenas.md) says how an arena is
 made, and how to make your own.
 
-In the extras, some cells are **barriers** (sea, ditches, wire, track pits): a tank can't drive across one, but
-shells fly over it and the radar sees across it. In a **fair** arena the starts come in pairs, half a turn apart; in
+Every arena but the Lunar Plain has **barriers**: water, wire, railings, conveyors, the queue's belts. A tank can't
+drive across one, but shells fly over it and the radar sees across it, so robots find each other sooner and the
+Ministry has less to do. In a **fair** arena the starts come in pairs, half a turn apart; in
 an **unfair** one, the first starts are the privileged ones, and the luck of the draw decides who gets them.
 
 ## The standard arenas
@@ -48,8 +49,8 @@ an **unfair** one, the first starts are the privileged ones, and the luck of the
 
 `+a bloc` · fair
 
-A square in a 1970s Soviet town. Panel blocks stand round it, with fences of barbed wire and concrete barriers, and
-a monument to the red star in the middle.
+A square in a 1970s Soviet town. Panel blocks stand round it, with fences of barbed wire, and concrete barriers
+whose arms are wire too, which shells cross. A monument to the red star stands in the middle.
 
 **Music:** a May Day parade march in D minor, for trumpets and horns, the tuba, the snare, a choir and a piccolo.
 
@@ -59,7 +60,8 @@ a monument to the red star in the middle.
 
 `+a garden` · fair
 
-Hedges and brick planters, with trees in the corners.
+Hedges and brick planters, with trees in the corners, and a lily pond in the middle, which shells cross but tanks
+drive round.
 
 **Music:** a light orchestra's swing, for piano, glockenspiel, strings, brass and a whistler, quite unsuited to
 combat.
@@ -70,7 +72,8 @@ combat.
 
 `+a works` · fair
 
-A factory floor: a pillar, long benches, and a machine in each corner.
+A factory floor: a pillar, a machine in each corner, and two long conveyors, which shells fly over but tanks can't
+cross.
 
 **Music:** the machines. A pumping bass, anvil, press and steam, a cold riff, a conveyor belt and the factory
 whistle.
@@ -91,8 +94,9 @@ Open ground with a lander in the middle, boulders, and the crater's rim.
 
 `+a gauntlet` · unfair
 
-A Compliance Processing Centre. A queue snakes down between barriers, which have slits to shoot through, past the ID
-booths at the lanes' sides, to the processing hall. One robot starts already processed, in the hall; the rest queue.
+A Compliance Processing Centre. A queue snakes down between barriers, steel at their ends with slits to shoot
+through, and the queue's belts between, which shells cross. It passes the ID booths at the lanes' sides, down to the
+processing hall. One robot starts already processed, in the hall; the rest queue.
 
 **Music:** the queue's muzak: a bland bossa nova and the clock ticking. The chime sounds, and each time round the
 tune is a semitone higher.
@@ -103,8 +107,9 @@ tune is a semitone higher.
 
 `+a citadel` · unfair
 
-The Ministry's headquarters by night. A curtain wall is gated south and west, and an inner wall round the tower is
-gated north. The first starts are inside the inner wall; the others are outside.
+The Ministry's headquarters by night. A curtain wall is gated south and west, with grilles in it, and railings round
+the tower are gated north. Shells cross grilles and railings; tanks don't. The first starts are inside the railings;
+the others are outside.
 
 **Music:** the Ministry by night, in 12/8: an organ's drone, an ostinato, a heartbeat, the bell, horns and timpani.
 
@@ -114,8 +119,8 @@ gated north. The first starts are inside the inner wall; the others are outside.
 
 `+a panopticon` · unfair
 
-A correctional facility: a watchtower in an octagonal yard, and four wings off it, each with one door. The guard
-starts in the yard; the prisoners start in the wings.
+A correctional facility: a watchtower in an octagonal yard, and four wings off it, each with one door and bars onto
+the yard, which shells cross. The guard starts in the yard; the prisoners start in the wings.
 
 **Music:** the watchtower, in 5/4: a searchlight sliding, a ticking pulse, a cold motif, and the alarm.
 
@@ -125,8 +130,9 @@ starts in the yard; the prisoners start in the wings.
 
 `+a members` · unfair
 
-A golf club. The members' grounds round the clubhouse are hedged, with one gate; outside is the course, with ponds
-and bunkers. Members start in the grounds; the rest start out on the course.
+A golf club. The members' grounds round the clubhouse are hedged, with a low hedge in front and one gate; outside is
+the course, with its pond and bunkers, which shells cross and tanks drive round. Members start in the grounds; the
+rest start out on the course.
 
 **Music:** the golf club's minuet, for string quartet and harpsichord, with a ball struck at the end of each part.
 

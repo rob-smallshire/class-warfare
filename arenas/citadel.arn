@@ -1,8 +1,10 @@
-# Class Warfare arena. The Ministry's headquarters by night: a curtain wall, gated south and west, and
-# an inner wall gated north round the tower. Unfair: the first starts inside the inner wall; others outside.
-# 32 rows of 32 cells, 8 pixels square: # a wall, . open, 1 to 6 where robots start: a round uses the first
-# as many as it has robots (one more if that is odd), each robot given one of them at random. The cells round the edge are walls. The
-# picture, citadel.art, is made by tools/make-arena.py from art/arenas/citadel.png.
+# Class Warfare arena. The Ministry's headquarters by night: a curtain wall, gated south and west, grilles in it; and
+# railings gated north round the tower. Shells cross grilles and railings, tanks don't. Unfair: the first starts
+# inside the railings; others outside.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and the
+# radar pass over it), . open, 1 to 6 where robots start: a round uses the first as many as it has robots (one more if
+# that is odd), each robot given one of them at random. The cells round the edge are walls. The picture, citadel.art,
+# is made by tools/make-arena.py from art/arenas/citadel.png.
 name The Citadel
 palette 4 0 6 7
 
@@ -11,28 +13,28 @@ palette 4 0 6 7
 #.................5............#
 #..............................#
 #..............................#
-#....######################....#
-#....######################....#
+#....#####~~~~~~~~~~~~#####....#
+#....#####~~~~~~~~~~~~#####....#
 #....##..................##....#
 #....##..................##....#
 #........................##....#
 #........................##....#
-#..........######...#....##....#
-#....##....#........#....##....#
-#....##....#......6.#....##....#
-#....##....#........#....##....#
-#.4..##....#...##...#....##..3.#
-#....##....#...##...#....##....#
-#....##....#........#....##....#
-#....##....#.1......#....##....#
-#....##....#........#....##....#
-#....##....##########....##....#
+#..........~~~~~~...~....##....#
+#....##....~........~....##....#
+#....~~....~......6.~....~~....#
+#....~~....~........~....~~....#
+#.4..~~....~...##...~....~~..3.#
+#....~~....~...##...~....~~....#
+#....~~....~........~....~~....#
+#....~~....~.1......~....~~....#
+#....##....~........~....##....#
+#....##....~~~~~~~~~~....##....#
 #....##..................##....#
 #....##..................##....#
 #....##..................##....#
 #....##..................##....#
-#....#########....#########....#
-#....#########....#########....#
+#....####~~~~#....#~~~~####....#
+#....####~~~~#....#~~~~####....#
 #..............................#
 #..............................#
 #..............2...............#
