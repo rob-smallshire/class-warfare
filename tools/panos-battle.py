@@ -31,6 +31,14 @@ def load_panos_test():
     return module
 
 
+def make_disc_modules():
+    """The game's modules beside classwar.py, as tools/make-disc.py has them"""
+    spec = importlib.util.spec_from_file_location("make_disc", GAME_DIRPATH / "tools" / "make-disc.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module.GAME_MODULES
+
+
 def put(disc, panos_name, data):
     """A file on the disc as Panos names it: work.robots.tracker-py is work.robots._py.tracker"""
     *directories, leaf = panos_name.split(".")
@@ -73,7 +81,8 @@ def main():
     panos_test.make_disc(work_dirpath, [])
     names = []
     with ADFS.from_file(work_dirpath / "disc.dat") as disc:
-        put(disc, "work.classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes())
+        for module in ("classwar", *make_disc_modules()):
+            put(disc, f"work.{module}-py", (GAME_DIRPATH / f"{module}.py").read_bytes())
         for arena_filepath in sorted((GAME_DIRPATH / "arenas").glob("*.ar[nt]")):
             put(disc, f"work.arenas.{arena_filepath.stem}-{arena_filepath.suffix[1:]}", arena_filepath.read_bytes())
         for robot_filepath in arguments.robots:

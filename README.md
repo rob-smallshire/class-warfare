@@ -39,7 +39,7 @@ hard disc, and as a zip for an Econet file server. Each file's name has the vers
 | `classwar-VERSION-1.ssd`, `-2.ssd`, `-3.ssd` | the game, on DFS floppies, for a 32016 at 6 MHz |
 | `classwar-VERSION-music.ssd` | the arenas' music, for a Music 5000: optional |
 | `classwar-VERSION-extras.ssd` | six extra arenas, with their music ([the gallery](docs/gallery.md)): optional |
-| `classwar-VERSION-source.ssd` | the game's source, `classwar-py`: optional |
+| `classwar-VERSION-source.ssd` | the game's source, in the directory `source`: optional |
 | `classwar-VERSION.adl` | the game and its music, on an ADFS floppy, for a 32016 at 8 or 10 MHz |
 | `classwar-VERSION-extras.adl` | the extra arenas, the same way |
 | `classwar-VERSION-source.adl` | the source, the same way |
@@ -78,7 +78,7 @@ type `py` in the directory `robots`. In the game's directory:
 | | |
 |---|---|
 | `classwar-cmd` | the command file that starts the game: `classwar` runs it |
-| `classwar-mpy` | the game, compiled; `classwar-py` is its source |
+| `classwar-mpy` | the game, compiled, with its modules `cwcommon-mpy`, `cwrobot-mpy`, `cwgame-mpy` and `cwscreen-mpy` |
 | `micropy-rif` | MicroPython, with the game's engine and sprites built in |
 | `robots.NAME-py` | the robots, one class to a file: spinner, tracker, crawler, sniper and hawk |
 | `arenas.NAME-arn` | the arenas, as text: walls, starts, colours; with `-art`, its picture, and `-mus`, its music |
@@ -101,6 +101,22 @@ The Panos editor edits a robot:
 The first time you save, type the name: COPY fills in the last name loaded or saved, but has none for a file named
 on the command line. Saving writes over a file of that name without asking, and quitting doesn't save. Keep lines to 78 characters: the editor's
 width.
+
+### Robots on a floppy
+
+On DFS, Panos keeps a file's type as a one-letter directory, from a table that `!Panos` sets up, and `-py` isn't
+in it: without a letter, Panos refuses to save `robot-py` to a floppy ("Bad name"). The game gives `-py` the letter
+`k`, one that Acorn leaves to users. The preset's `!Panos` sets it at start-up, and `classwar` sets it too, for
+your own Panos disc. On a Panos started some other way, set it yourself first:
+
+    set var file$dfs:-py "k.-"
+
+Then a robot saves and copies to and from drive 0 by its Panos name: F5 and `dfs::0.mine-py` in the editor, or
+
+    copy robots.mine-py -to dfs::0.mine-py
+    copy dfs::0.mine-py -to robots.mine-py
+
+On the floppy it is `k.mine`. A floppy name is at most 7 characters, so name the robot to fit.
 
 ## Making a new robot
 
@@ -230,8 +246,8 @@ Some examples:
     micropy classwar-mpy +K +r 3 mine                 a tournament of the robots in mine, three to a heat
     micropy classwar-mpy +L +R 20 +a moon             a league of 20 rounds, all on the Lunar Plain
 
-A robot named more than once fights as more than one robot. `classwar-py` instead of `classwar-mpy` runs the game
-from its source, which takes more than a minute longer to start.
+A robot named more than once fights as more than one robot. With the source installed, `source.classwar-py`
+instead of `classwar-mpy` runs the game from its source, which takes some minutes longer to start.
 
 ## Writing robots
 

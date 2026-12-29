@@ -3,7 +3,7 @@
 
     PANOS_PCC=.../panos-pcc uv run --project ~/Code/panos-micropython python tools/make-dist.py
 
-MicroPython must be built first with the game's modules, as for tools/make-disc.py. The version is classwar.py's
+MicroPython must be built first with the game's modules, as for tools/make-disc.py. The version is cwcommon.py's
 VERSION, which bump-my-version keeps (.bumpversion.toml): 2026.1 gives, with _ for . in the names,
 
   classwar-2026_1-N.ssd       the game on DFS floppies, for a 32016 at 6 MHz: as many as it needs, as no DFS side
@@ -13,7 +13,7 @@ VERSION, which bump-my-version keeps (.bumpversion.toml): 2026.1 gives, with _ f
                               there under short names of the type -dat, and get their own names as they are copied.
   classwar-2026_1-music.ssd   the arenas' music, for a Music 5000: optional, installed after the game
   classwar-2026_1-extras.ssd  six extra arenas, with their music: optional, installed after the game
-  classwar-2026_1-source.ssd  the game's source, classwar-py, for reading, changing and running: optional too
+  classwar-2026_1-source.ssd  the game's source, in source, for reading, changing and running: optional too
   classwar-2026_1.adl         the game on an ADFS L floppy, a directory ClassWar as Panos keeps it on ADFS, with an
                               install-cmd to copy it to a hard disc: for a 32016 at 8 or 10 MHz, whose ADFS reads them.
                               The music too, if it fits, or else on classwar-2026_1-music.adl
@@ -75,9 +75,9 @@ def load(name, filepath):
 
 
 def version():
-    found = re.search(r'^VERSION = "([0-9.]+)"', (GAME_DIRPATH / "classwar.py").read_text(), re.MULTILINE)
+    found = re.search(r'^VERSION = "([0-9.]+)"', (GAME_DIRPATH / "cwcommon.py").read_text(), re.MULTILINE)
     if not found:
-        sys.exit("make-dist: no VERSION in classwar.py")
+        sys.exit("make-dist: no VERSION in cwcommon.py")
     return found.group(1)
 
 
@@ -163,6 +163,9 @@ def fixed_panos_data(download_dirpath):
         return path.read_bytes(), status.load_address, status.exec_address
 
 
+DFS_PY = "k.-"          # the DFS directory letter for -py, which Panos's own table leaves out: see classwar.cmd
+
+
 def preset(preset_filepath, files, game_version, panos_data, cover, disc, work_dirpath):
     """A Beebium preset: PRESET_BASE's machine as a 128K Model B+ with a Music 5000, and its hard disc with the fixed
     Panos and FILES in $.ClassWar, which boots: the BBC's !BOOT starts Panos, and Panos's own startup, $.!Panos,
@@ -211,6 +214,10 @@ def preset(preset_filepath, files, game_version, panos_data, cover, disc, work_d
         startup = hard.root / "!Panos"
         startup.write_bytes(startup.read_bytes().rstrip(b"\n") + text([
             "",
+            "$",
+            "$ . Class Warfare's: robots, -py, on DFS floppies as k.NAME; without",
+            "$ . a letter Panos can't save robot-py to dfs::0. Acorn left k to users",
+            f"$ .Set File$dfs:-py\t{DFS_PY}",
             "$",
             "$ . Class Warfare's: start in its directory",
             "$ set dir adfs::0.$.ClassWar",
@@ -272,6 +279,8 @@ def main():
     game = [
         ("micropy-rif", (work_dirpath / "micropy-classwar-rif").read_bytes(), None),
         ("classwar-mpy", make_disc.bytecode(GAME_DIRPATH / "classwar.py"), "game"),
+        *((f"{module}-mpy", make_disc.bytecode(GAME_DIRPATH / f"{module}.py"), dfs_name)
+          for module, dfs_name in zip(make_disc.GAME_MODULES, ("cwcomm", "cwrobot", "cwgame", "cwscrn"))),
         ("classwar-cmd", (GAME_DIRPATH / "classwar.cmd").read_bytes(), "start"),
         ("check-cmd", (GAME_DIRPATH / "check.cmd").read_bytes(), "check"),
         ("setup-vdu", make_splash.SETUP_VDU, "vdu"),
@@ -301,7 +310,11 @@ def main():
         if (GAME_DIRPATH / "arenas" / f"{name}.mus").exists():
             (extras if extra else music).append(
                 (f"arenas.{name}-mus", (GAME_DIRPATH / "arenas" / f"{name}.mus").read_bytes(), f"mus{number}"))
-    source = [("classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes(), "source")]
+    # The source in its own directory, source, which an import of the source's searches first (sys.path[0] is the
+    # script's directory): beside the bytecode, -py before -mpy, the bytecode's imports would compile the source
+    source = [("source.classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes(), "source")] + [
+        (f"source.{module}-py", (GAME_DIRPATH / f"{module}.py").read_bytes(), dfs_name)
+        for module, dfs_name in zip(make_disc.GAME_MODULES, ("scomm", "srobot", "sgame", "sscrn"))]
     for _, data, _ in game + music + extras + source:
         if not data:
             sys.exit("make-dist: an empty file, which DFS can't keep safely")
@@ -315,7 +328,7 @@ def main():
         return text([f"CLASS WARFARE {game_version}", ""] + lines)
 
     # The DFS floppies. Each set: (what, its files, the discs' names, the disc's titles, the last line of its install)
-    def dfs_set(files, names, title, first_lines, finish, makes_directories=False):
+    def dfs_set(files, names, title, first_lines, finish, makes_directories=False, directories=()):
         """FILES on as many DFS sides as they need, micropy-rif split among them: each side's files, as (the Panos
         name, the data, the DFS name), the parts of micropy-rif as part1-rif, part2-rif... The whole files go
         first, then the parts fill the space they leave: so that DFS's 31 names a side don't leave space unused"""
@@ -374,6 +387,8 @@ def main():
                 # already gives "Already exists" and the command file goes on; with it, create would replace the
                 # directory, and refuse one with files in it
                 lines += ["$ create -dir <Dir>", "$ create -dir <Dir>.robots", "$ create -dir <Dir>.arenas"]
+            if number == 1:
+                lines += [f"$ create -dir <Dir>.{directory}" for directory in directories]
             for panos_name, data, dfs_name in side:
                 letter, _, leaf = dfs_name.partition(".")
                 kind = {"r": "rif", "d": "dat"}[letter]
@@ -434,7 +449,7 @@ def main():
                          lambda number, count: f"CLASSWAR {number}",
                          lambda number, count: f"disc {number} of {count}.", play, makes_directories=True)
 
-    def extra_set(files, what, title, about):
+    def extra_set(files, what, title, about, directories=()):
         nonlocal readme_lines
 
         def lines(number, count):
@@ -445,11 +460,12 @@ def main():
         readme_lines = lines
         dfs_set(files, lambda number, count: f"{stem}-{what}.ssd", lambda number, count: title,
                 lambda number, count: f"the {what}.",
-                [f"$ .echo The {what} of Class Warfare {game_version} is in <Dir>."])
+                [f"$ .echo The {what} of Class Warfare {game_version} is in <Dir>."], directories=directories)
 
     extra_set(music, "music", "CW MUSIC", "The arenas' music, for a Music 5000, each arena's own.")
     extra_set(extras, "extras", "CW EXTRAS", "Six extra arenas, with barriers, and their music.")
-    extra_set(source, "source", "CW SOURCE", "The game's source, classwar-py: run it with micropy classwar-py")
+    extra_set(source, "source", "CW SOURCE", "The game's source, in source: micropy source.classwar-py",
+              ("source",))
 
     # ADFS and NFS keep name-type as _type.name: the file name in the directory _type, with the RISC OS filetype
     # &FFF, which Panos gives every file, and a date in the 1980s
@@ -476,7 +492,7 @@ def main():
                  f"{image_filepath}:{inner}", filepath)
         made.append(image_filepath)
 
-    def adl_install(files, what, finish, makes_directories=False):
+    def adl_install(files, what, finish, makes_directories=False, directories=()):
         lines = [
             f"$ .key Dir[{DIRECTORY}],From[{ADL_FROM}]",
             f"$ . Copy {what} from this ADFS floppy to a hard disc:",
@@ -485,6 +501,7 @@ def main():
         ]
         if makes_directories:
             lines += ["$ create -dir <Dir>", "$ create -dir <Dir>.robots", "$ create -dir <Dir>.arenas"]
+        lines += [f"$ create -dir <Dir>.{directory}" for directory in directories]
         for panos_name, _, _ in files:
             if panos_name != "install-cmd":
                 lines.append(f"$ copy <From>.{panos_name} -to <Dir>.{panos_name} -force")
@@ -503,7 +520,8 @@ def main():
                                                   ["$ .echo The extra arenas are in <Dir>.arenas."]), None)]
     tree(out_dirpath / f"{stem}-extras.adl", files, True)
     files = source + [("install-cmd", adl_install(source, "the game's source",
-                                                  [f"$ .echo The source is in <Dir>: micropy classwar-py"]), None)]
+                                                  [f"$ .echo The source is in <Dir>.source: micropy source.classwar-py"],
+                                                  directories=("source",)), None)]
     tree(out_dirpath / f"{stem}-source.adl", files, True)
     tree(out_dirpath / f"{stem}.zip", game + music + extras + source + common, False)
     preset(out_dirpath / f"{stem}.beebium-preset", game + music + extras + source + common, game_version,

@@ -1,5 +1,5 @@
-// cwengine: Class Warfare's engine, in C because MicroPython on the 32016 is too slow for it. The game (classwar.py)
-// keeps the robots, their turns and the screen's furniture; this keeps the arena, the robots' bodies and the
+// cwengine: Class Warfare's engine, in C because MicroPython on the 32016 is too slow for it. The game (classwar.py
+// and its modules) keeps the robots, their turns and the screen's furniture; this keeps the arena, the robots' bodies and the
 // bullets, moves them, works out what a robot senses, and, when the game is drawn, tells the host's sprite code
 // (src/beebsprites.c) where everything is each tick.
 //
@@ -15,6 +15,8 @@
 //   cwengine.orders(n, speed, turn_rate, turret_turn_rate)   its standing orders, brought into range
 //   cwengine.sin(a), cos(a), atan2(north, east), angle(a)    the robots' trigonometry, in 256ths of a turn
 //   cwengine.fault_line(e, filename)       the line of the file an exception came from, or None
+//   cwengine.parse_arena(text) -> (name, palette, walls, starts)   an arena's file read (see parse_arena below):
+//                                         ValueError, saying why, if it isn't one
 //   cwengine.fire(n) -> bool              a bullet from robot n's turret, if its gun is ready
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
 //   cwengine.state(n) -> (alive, health, shots, hits, kills, bombed)   bombed: by the Ministry, times hit
@@ -300,7 +302,98 @@ static mp_obj_t cw_fault_line(mp_obj_t e_in, mp_obj_t filename_in) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(cw_fault_line_obj, cw_fault_line);
 
-// The Ministry's random numbers, 0 to n - 1: the game's own generator (classwar.py's Random), the same everywhere
+// An arena's file, as cwgame.Arena describes it: its lines are notes, a 'name' line, a 'palette' line, or one of
+// the 32 rows of 32 cells, # ~ . space and 1 to 6. Gives the name (the rest of its line, stripped) or None; the
+// palette's words, as a string for the game to read, or None; the walls as reset takes them, 1 a wall, 2 a barrier,
+// 0 open; and the starts, (x, y) at the middles of the cells 1, 2, ... up to the first missing, the first of each
+// digit's cells. In C because in MicroPython on the 32016 a file's strings, split and stripped a line at a time,
+// took 6 seconds an arena.
+static bool is_space(char c) {
+    return c == ' ' || c == '\t' || c == '\r' || c == '\f' || c == '\v';
+}
+
+static mp_obj_t rest_of(const char *word_end, const char *end) {
+    while (word_end < end && is_space(*word_end)) {
+        word_end++;
+    }
+    while (end > word_end && is_space(end[-1])) {
+        end--;
+    }
+    return mp_obj_new_str(word_end, end - word_end);
+}
+
+static mp_obj_t cw_parse_arena(mp_obj_t text_in) {
+    size_t length;
+    const char *text = mp_obj_str_get_data(text_in, &length);
+    const char *end = text + length;
+    mp_obj_t name = mp_const_none, palette = mp_const_none;
+    char grid[ROWS * COLS];
+    int rows = 0;
+    for (const char *line = text; line < end;) {
+        const char *line_end = memchr(line, '\n', end - line);
+        const char *next = line_end ? line_end + 1 : end;
+        if (!line_end) {
+            line_end = end;
+        }
+        const char *last = line_end;              // rstrip
+        while (last > line && is_space(last[-1])) {
+            last--;
+        }
+        bool row = last - line == COLS;
+        for (const char *c = line; row && c < last; c++) {
+            row = strchr("#~. 123456", *c) != NULL;
+        }
+        const char *first = line;                 // the first word
+        while (first < last && is_space(*first)) {
+            first++;
+        }
+        const char *word_end = first;
+        while (word_end < last && !is_space(*word_end)) {
+            word_end++;
+        }
+        if (row) {
+            if (rows < ROWS) {
+                memcpy(grid + rows * COLS, line, COLS);
+            }
+            rows++;
+        } else if (word_end - first == 4 && memcmp(first, "name", 4) == 0) {
+            name = rest_of(line + 4, last);       // as the game had it: what follows 'name', stripped
+        } else if (word_end - first == 7 && memcmp(first, "palette", 7) == 0) {
+            palette = rest_of(word_end, last);
+        }
+        line = next;
+    }
+    if (rows != ROWS) {
+        mp_raise_msg_varg(&mp_type_ValueError, MP_ERROR_TEXT("%d rows of %d cells, not %d"), rows, COLS, ROWS);
+    }
+    for (int i = 0; i < COLS; i++) {
+        if (grid[i] != '#' || grid[(ROWS - 1) * COLS + i] != '#' || grid[i * COLS] != '#'
+            || grid[i * COLS + COLS - 1] != '#') {
+            mp_raise_ValueError(MP_ERROR_TEXT("the edge isn't all walls"));
+        }
+    }
+    mp_obj_t starts = mp_obj_new_list(0, NULL);
+    for (char digit = '1'; digit <= '6'; digit++) {
+        const char *at = memchr(grid, digit, sizeof grid);
+        if (!at) {
+            break;
+        }
+        int i = at - grid;
+        mp_obj_t place[2] = {
+            MP_OBJ_NEW_SMALL_INT((i % COLS) * CELL + CELL / 2), MP_OBJ_NEW_SMALL_INT((i / COLS) * CELL + CELL / 2),
+        };
+        mp_obj_list_append(starts, mp_obj_new_tuple(2, place));
+    }
+    byte walls[ROWS * COLS];
+    for (int i = 0; i < ROWS * COLS; i++) {
+        walls[i] = grid[i] == '#' ? 1 : grid[i] == '~' ? 2 : 0;
+    }
+    mp_obj_t result[4] = { name, palette, mp_obj_new_bytes(walls, sizeof walls), starts };
+    return mp_obj_new_tuple(4, result);
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_parse_arena_obj, cw_parse_arena);
+
+// The Ministry's random numbers, 0 to n - 1: the game's own generator (cwcommon.py's Random), the same everywhere
 static int below(int n) {
     ministry.random = (ministry.random * 1103515245UL + 12345UL) & 0x7FFFFFFFUL;
     return (int)((ministry.random >> 8) % (unsigned long)n);
@@ -1224,6 +1317,7 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_add), MP_ROM_PTR(&cw_add_obj) },
     { MP_ROM_QSTR(MP_QSTR_sense), MP_ROM_PTR(&cw_sense_obj) },
     { MP_ROM_QSTR(MP_QSTR_fault_line), MP_ROM_PTR(&cw_fault_line_obj) },
+    { MP_ROM_QSTR(MP_QSTR_parse_arena), MP_ROM_PTR(&cw_parse_arena_obj) },
     { MP_ROM_QSTR(MP_QSTR_sin), MP_ROM_PTR(&cw_sin_obj) },
     { MP_ROM_QSTR(MP_QSTR_cos), MP_ROM_PTR(&cw_cos_obj) },
     { MP_ROM_QSTR(MP_QSTR_atan2), MP_ROM_PTR(&cw_atan2_obj) },

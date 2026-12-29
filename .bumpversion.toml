@@ -12,7 +12,7 @@
 # The first release, 2026.1, needs no bump: git tag -a v2026.1 -m "Release v2026.1"
 #
 # The game shows its version on the choosing screen, and prints it for +V. tools/make-dist.py reads it from
-# classwar.py, for the discs' names and readmes.
+# cwcommon.py, for the discs' names and readmes.
 
 [tool.bumpversion]
 current_version = "2026.1"
@@ -38,6 +38,6 @@ calver_format = "{YYYY}"
 first_value = "1"
 
 [[tool.bumpversion.files]]
-filename = "classwar.py"
+filename = "cwcommon.py"
 search = 'VERSION = "{current_version}"'
 replace = 'VERSION = "{new_version}"'

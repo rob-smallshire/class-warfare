@@ -4,7 +4,7 @@
     uv run --with pillow python tools/make-arena.py draw ARENA THEME [--out PICTURE.png] [--seed N]
     uv run --with pillow python tools/make-arena.py convert ARENA [PICTURE.png] [--preview PREVIEW.png]
 
-ARENA is an arena's file, such as arenas/bloc.arn (classwar.py's Arena says what is in one). An arena's picture is
+ARENA is an arena's file, such as arenas/bloc.arn (cwgame.py's Arena says what is in one). An arena's picture is
 256 by 256 pixels in MODE 1, text columns 0 to 31, in the arena's four colours. The screen shows its pixels twice as
 wide as they are tall, so a picture drawn square, at any size, is squeezed to 256 by 256 as it is converted.
 
@@ -39,7 +39,7 @@ PHYSICAL_RGB = ((0, 0, 0), (255, 0, 0), (0, 255, 0), (255, 255, 0), (0, 0, 255),
 
 
 class Arena:
-    """An arena's file, read as classwar.py's Arena reads it"""
+    """An arena's file, read as cwgame.py's Arena reads it"""
 
     def __init__(self, filepath):
         self.filepath = Path(filepath)

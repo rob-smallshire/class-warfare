@@ -49,7 +49,7 @@ def main():
     parser.add_argument("--preset-only", action="store_true", help="only the Beebium preset")
     arguments = parser.parse_args()
     panos_test = load("panos_test", MICROPYTHON_DIRPATH / "tools" / "panos-test.py")
-    version = re.search(r'^VERSION = "([0-9.]+)"', (GAME_DIRPATH / "classwar.py").read_text(), re.MULTILINE).group(1)
+    version = re.search(r'^VERSION = "([0-9.]+)"', (GAME_DIRPATH / "cwcommon.py").read_text(), re.MULTILINE).group(1)
     stem = f"classwar-{version.replace('.', '_')}"
 
     work_dirpath = arguments.work.resolve()
@@ -141,7 +141,7 @@ def main():
         expect(step("micropy classwar-mpy +V"), f"Class Warfare {version}", "the version")
         expect(step(ROUND, timeout=3600), ", seed 1:", "a round")
         expect(step(EXTRA_ROUND, timeout=3600), ", seed 1:", "a round in the DMZ")
-        expect(step("micropy classwar-py +V", timeout=1200), f"Class Warfare {version}", "the source")
+        expect(step("micropy source.classwar-py +V", timeout=1200), f"Class Warfare {version}", "the source")
         expect(step("copy licence-txt"), "MIT License", "licence-txt")
 
     def floppies(step, insert):

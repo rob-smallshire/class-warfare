@@ -17,7 +17,7 @@ MOS's VDU drivers while the battle runs. The engine counts the same fields, so t
 0m00s.
 
 The engine, `cmodules/cwengine`, calls the C library itself each tick, which is quicker than going through Python;
-`classwar.py` uses the `sprites` module to set things up.
+the game's Python (`cwscreen.py`, mostly) uses the `sprites` module to set things up.
 
 ## How a tank is drawn
 

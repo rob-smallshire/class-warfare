@@ -9,7 +9,7 @@ character a pixel: c for CLASS's ink, w for WARFARE's and its stripe's, anything
 art/logo.dat is records of 11 bytes: a role (0 CLASS, 1 WARFARE, 2 the shadow, a pixel right and below every inked
 one), a cell's column (0 to 7, from column 32) and row, and its 8 lines of pixels, as VDU 23 takes them. The game
 plots each role's cells as a character in that role's colour at the graphics cursor (VDU 5), the shadow first, so
-the arena's floor shows through, and picks the colours from the arena's palette (classwar.py, Screen.draw_logo).
+the arena's floor shows through, and picks the colours from the arena's palette (cwscreen.py, Screen.draw_logo).
 --preview draws it as the game would in some of the arenas' palettes.
 """
 
@@ -83,7 +83,7 @@ def main():
 
 
 def logo_inks(palette):
-    """The logical colours for CLASS, WARFARE and the shadow (None for none) in an arena's PALETTE: classwar.py's"""
+    """The logical colours for CLASS, WARFARE and the shadow (None for none) in an arena's PALETTE: cwscreen.py's"""
     warfare = 2
     for actual in (5, 1):
         for logical in (1, 2):

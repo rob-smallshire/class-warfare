@@ -15,7 +15,11 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 
 | | |
 |---|---|
-| `classwar.py` | the game: the robots' turns, choosing, leagues and tournaments, the screen's furniture |
+| `classwar.py` | the game's start: its options, and running rounds, leagues and tournaments |
+| `cwcommon.py` | what the game's parts share: the constants, the colours, the clock, the random numbers, the cover |
+| `cwrobot.py` | what a robot is given, loading a robot's file, and checking a robot (`+c`) |
+| `cwgame.py` | the arenas, a round, and leagues and tournaments |
+| `cwscreen.py` | the screens: the font, the logo, choosing, setting up, the round's side, the results |
 | `robots/` | the robots: spinner, tracker, crawler, sniper and hawk |
 | `arenas/` | the arenas: each a text file of its walls, starts and colours, its picture, and its music ([arenas.md](arenas.md)) |
 | `cmodules/cwengine` | the engine, a MicroPython C module: the robots' bodies, the bullets, the senses, the Ministry, the moves sent to the host |
@@ -60,8 +64,12 @@ After a change to `host/sprites.asm`, make the host code again, as `src/sprites_
     uv run --project ~/Code/panos-micropython python tools/make-disc.py
 
 makes a SCSI hard disc, `build/disc/classwar.dat` and `classwar.dsc`, with Panos and the game in a directory
-`ClassWar`. It links micropy from the Panos build, compiles the game to bytecode with mpy-cross (`classwar-mpy`,
-which starts more than a minute sooner than the source, `classwar-py`), and puts in every robot and arena.
+`ClassWar`. It links micropy from the Panos build, compiles the game to bytecode with mpy-cross (`classwar-mpy`
+and its modules, `cwcommon-mpy` and the rest, which start minutes sooner than the source), puts the source in the
+directory `source` (run it from the game's directory as `micropy source.classwar-py`), and puts in every robot and
+arena. The game is in modules because MicroPython compiles a module whole, in the heap: one file of all of it no
+longer fitted. The source is in its own directory because an import tries `-py` before `-mpy`: beside the bytecode
+it would be compiled instead.
 
 classwar-cmd shows the cover (`star load`s it into the BBC Micro's screen memory) within about 8 seconds, and the
 robots to choose from come about 40 seconds later, at 6 MHz. Reading a robot the first time takes a few seconds too,
@@ -71,7 +79,7 @@ as MicroPython compiles it; after that it is kept for the next round.
 
 ## Releases
 
-The version is `VERSION` in `classwar.py`, kept by [bump-my-version](https://github.com/callowayproject/bump-my-version)
+The version is `VERSION` in `cwcommon.py`, kept by [bump-my-version](https://github.com/callowayproject/bump-my-version)
 (`.bumpversion.toml`): YYYY.N, the year and the release within it. To release:
 
     uvx bump-my-version bump n          # 2026.1 -> 2026.2, committed and tagged v2026.2

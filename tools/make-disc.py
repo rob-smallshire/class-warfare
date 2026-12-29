@@ -4,8 +4,9 @@
     PANOS_PCC=.../panos-pcc uv run --project ~/Code/panos-micropython python tools/make-disc.py
 
 The disc is Beebium's Panos disc (from its preset model-b-plus-32016-copro) with a directory ClassWar holding
-micropy, a MicroPython linked with the game's modules, cwengine and sprites; the game as classwar-py and, compiled to
-bytecode by mpy-cross from PyPI (through uvx), as classwar-mpy, which starts more than a minute sooner; the robots in
+micropy, a MicroPython linked with the game's modules, cwengine and sprites; the game, compiled to bytecode by
+mpy-cross from PyPI (through uvx), as classwar-mpy and its modules, cwcommon-mpy and the rest, with their source in
+source (micropy source.classwar-py runs it), which starts minutes later; the robots in
 robots; the arenas, with their pictures and any music, in arenas; and classwar-cmd, which shows the cover (splash-scr, from art/splash.png by tools/make-splash.py, with
 setup-vdu) while the game starts. MicroPython must be built first, in panos-micropython's ports/panos (PANOS_MICROPYTHON_DIRPATH,
 ~/Code/panos-micropython by default):
@@ -28,6 +29,9 @@ import zipfile
 from pathlib import Path
 
 ROBOT_WIDEST = 78                   # the Panos editor's lines: robots are edited there
+# The game's modules beside classwar.py, each compiled by itself, imported by it: as -mpy beside classwar-mpy, and
+# their source, with classwar-py's, in the directory source, so that the source doesn't shadow the bytecode
+GAME_MODULES = ("cwcommon", "cwrobot", "cwgame", "cwscreen")
 GAME_DIRPATH = Path(__file__).resolve().parent.parent
 MPY_CROSS = "mpy-cross==1.29.0.post2"     # the MicroPython of the port, 1.29
 MICROPYTHON_DIRPATH = Path(os.environ.get("PANOS_MICROPYTHON_DIRPATH", Path.home() / "Code" / "panos-micropython"))
@@ -92,8 +96,11 @@ def main():
         game = disc.root / "ClassWar"
         game.mkdir()
         put(game, "micropy-rif", program)
-        put(game, "classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes())
         put(game, "classwar-mpy", bytecode(GAME_DIRPATH / "classwar.py"))
+        put(game, "source.classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes())
+        for module in GAME_MODULES:
+            put(game, f"{module}-mpy", bytecode(GAME_DIRPATH / f"{module}.py"))
+            put(game, f"source.{module}-py", (GAME_DIRPATH / f"{module}.py").read_bytes())
         put(game, "classwar-cmd", (GAME_DIRPATH / "classwar.cmd").read_bytes())
         put(game, "setup-vdu", make_splash.SETUP_VDU)
         put(game, "logo-dat", (GAME_DIRPATH / "art" / "logo.dat").read_bytes())
