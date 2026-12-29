@@ -1330,7 +1330,7 @@ class Screen:
         playing = competition.fixture()
         for i, (heat, through) in enumerate(competition.heats[:last + 1 - row]):
             if through is not None and len(heat) == 1:
-                words, ink = "%s, a bye" % through.name, TEXT_COLOUR
+                words, ink = "%s, through unopposed" % through.name, TEXT_COLOUR
             elif through is not None:
                 words = "%s beat %s" % (through.name, ", ".join(e.name for e in heat if e is not through))
                 ink = TEXT_COLOUR
