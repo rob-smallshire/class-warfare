@@ -1,0 +1,152 @@
+# Class Warfare: build MicroPython for Panos with the game's modules, test the tanks' host code and a battle on this
+# machine, make the release discs, and install from them on emulated Panos, playing a round. A tag such as v2026.1,
+# which bump-my-version makes (.bumpversion.toml), also publishes the discs as a release.
+#
+# The game is built from panos-micropython and panos-beeb-host, checked out beside it as tools/make-dist.py
+# expects. The jobs run in Debian trixie: Beebium's server wheels need glibc 2.41, newer than GitHub's Ubuntu
+# runners have.
+
+name: Build
+
+on:
+  push:
+    branches: [master]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PCC_VERSION: "0.7.0"
+  PANOS_MICROPYTHON_DIRPATH: ${{ github.workspace }}/panos-micropython
+
+jobs:
+  discs:
+    name: Build, test and make the discs
+    runs-on: ubuntu-latest
+    container: python:3.13-trixie
+    timeout-minutes: 240
+    steps:
+      - name: Let git work in the checkouts, which the container's user doesn't own
+        run: git config --global --add safe.directory '*'
+
+      - uses: actions/checkout@v4
+        with:
+          path: class-warfare
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rob-smallshire/panos-micropython
+          path: panos-micropython
+          submodules: recursive
+
+      - uses: actions/checkout@v4
+        with:
+          repository: rob-smallshire/panos-beeb-host
+          path: panos-beeb-host
+
+      - uses: astral-sh/setup-uv@v6
+
+      - name: See that the tag is the game's version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: grep -E "^VERSION = \"${GITHUB_REF_NAME#v}\"" class-warfare/classwar.py
+
+      - name: Install Beebium and the tools
+        working-directory: panos-micropython
+        run: uv sync
+
+      - name: Fetch PCC
+        working-directory: panos-micropython
+        run: tools/fetch-pcc.sh "$PCC_VERSION" linux-x86_64
+
+      - name: Test the tanks' host code, in a 6502 simulator
+        working-directory: class-warfare
+        run: uv run --no-project --with py65 python tests/tanks_sim.py
+
+      - name: Build MicroPython with the game, for this machine, and fight a battle
+        run: |
+          make -C panos-micropython/ports/panos TARGET=host VARIANT=float \
+            USER_C_MODULES="$GITHUB_WORKSPACE/class-warfare/cmodules" BUILD=build-host-classwar \
+            CC=cc CPP="cc -E" -j4
+          cd class-warfare
+          ../panos-micropython/ports/panos/build-host-classwar/micropython classwar.py +V
+          ../panos-micropython/ports/panos/build-host-classwar/micropython classwar.py \
+            robots/hawk.py robots/tracker.py robots/sniper.py robots/spinner.py robots/crawler.py | tee battle.txt
+          grep -q "wins" battle.txt
+
+      - name: Build MicroPython with the game, for Panos
+        run: |
+          make -C panos-micropython/ports/panos TARGET=panos VARIANT=float \
+            USER_C_MODULES="$GITHUB_WORKSPACE/class-warfare/cmodules" BUILD=build-panos-classwar -j4
+
+      - name: Make the discs
+        working-directory: class-warfare
+        run: uv run --project ../panos-micropython python tools/make-dist.py
+
+      - name: Install from them in emulation, and play
+        working-directory: class-warfare
+        run: |
+          uv run --project ../panos-micropython python tools/check-dist.py > check-dist.log 2>&1 \
+            || { tail -60 check-dist.log; exit 1; }
+          tail -3 check-dist.log
+
+      - name: Keep the discs
+        uses: actions/upload-artifact@v4
+        with:
+          name: discs
+          if-no-files-found: error
+          path: class-warfare/dist/
+
+      - name: Keep the install log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: check-dist-log
+          path: class-warfare/check-dist.log
+          if-no-files-found: ignore
+
+  release:
+    name: Publish the release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: discs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: discs
+          path: dist
+
+      - name: Publish the discs
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          v=$(echo "${TAG#v}" | tr . _)
+          cat > notes.md <<NOTES
+          Class Warfare ${TAG#v}: robots, written as Python classes, fight it out in an arena, on a BBC Micro B+ with a 32016 Second Processor running Acorn Panos.
+
+          For a 32016 at 6 MHz, on DFS floppies, to install on a hard disc:
+
+          - \`classwar-$v-1.ssd\` and the rest: the game. Put disc 1 in drive 0 and type \`dfs::0.install\`, then each next disc and the line the one before gives.
+          - \`classwar-$v-music.ssd\`: the arenas' music, for a Music 5000. Optional: install it after the game, the same way.
+          - \`classwar-$v-source.ssd\`: the game's source, \`classwar-py\`. Optional.
+
+          For a 32016 at 8 or 10 MHz, on ADFS floppies, which Panos reads as \`adfs::4\`:
+
+          - \`classwar-$v.adl\`: the game$( [ -e dist/classwar-$v-music.adl ] && echo "; \`classwar-$v-music.adl\`, the music" || echo " and the music"). Type \`adfs::4.\$.ClassWar.install\`.
+          - \`classwar-$v-source.adl\`: the source. Optional.
+
+          For an Econet file server:
+
+          - \`classwar-$v.zip\`: everything, in a directory \`ClassWar\`, to unpack there with SparkFS, SparkPlug or another archiver that keeps Acorn file information. Nothing to install.
+
+          Then, in the game's directory (\`set dir adfs::0.\$.ClassWar\`), type \`classwar\`. Each disc's \`readme-txt\` says more, and the [README](https://github.com/rob-smallshire/class-warfare#readme) says how to play and to write robots.
+
+          The discs were installed from, and a round played, in emulation, in Beebium. The game hasn't been run on real hardware yet.
+          NOTES
+          gh release create "$TAG" --verify-tag --title "Class Warfare ${TAG#v}" --notes-file notes.md dist/*

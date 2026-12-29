@@ -32,6 +32,8 @@ Nothing here has run on real hardware: only in emulation, in [Beebium](https://g
 | `tools/tank-shapes.py` | the tanks' designs, painted at every angle as `src/tank_shapes.c` |
 | `tools/panos-battle.py` | a battle in emulation, with pictures of the screen |
 | `tools/make-disc.py` | the disc to play on |
+| `tools/make-dist.py`, `tools/check-dist.py`, `panos/readme.txt` | the release's floppies and zip, the check that installs from them, and the readme they install |
+| `.bumpversion.toml`, `.github/workflows/build.yml` | the version, and the build that tests, makes the discs and publishes a release |
 
 ## Building
 
@@ -66,6 +68,24 @@ robots to choose from come about 40 seconds later, at 6 MHz. Reading a robot the
 as MicroPython compiles it; after that it is kept for the next round.
 
 `tools/make-splash.py --preview cover.png` shows how the cover looks in MODE 1's four colours.
+
+## Releases
+
+The version is `VERSION` in `classwar.py`, kept by [bump-my-version](https://github.com/callowayproject/bump-my-version)
+(`.bumpversion.toml`): YYYY.N, the year and the release within it. To release:
+
+    uvx bump-my-version bump n          # 2026.1 -> 2026.2, committed and tagged v2026.2
+    git push --follow-tags
+
+The tag makes `.github/workflows/build.yml` build everything, make the discs, install from them in emulation, and
+publish them as the tag's release. To make the discs here:
+
+    uv run --project ~/Code/panos-micropython python tools/make-dist.py     # into dist/
+    uv run --project ~/Code/panos-micropython python tools/check-dist.py    # install from them, and play
+
+`tools/make-dist.py` says what each disc holds. DFS has no directories, short names and few types, so on the DFS
+floppies every file is `-dat` under a short name, and each disc's `install-cmd` copies its files into the game's
+directory under their own names, joining the parts of micropy, which no DFS side holds whole.
 
 ## Tests
 

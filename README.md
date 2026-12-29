@@ -31,9 +31,33 @@ You need:
 With a Music 5000 and a sideways RAM bank free (a B+ 128K has them), each arena has its own music. Without them the
 game is the same, with its sound effects. So far the game has run only in emulation, never on real hardware.
 
-The game comes as a hard disc image, `classwar.dat` with its description `classwar.dsc`, holding Panos and the game
-in a directory `ClassWar`. [docs/development.md](docs/development.md) says how to make it. In Beebium, attach it as
-the SCSI hard disc and start Panos.
+The [releases](https://github.com/rob-smallshire/class-warfare/releases) have the game on floppies, to install on a
+hard disc, and as a zip for an Econet file server. Each file's name has the version, such as `2026_1`:
+
+| File | For |
+|---|---|
+| `classwar-VERSION-1.ssd`, `-2.ssd`, `-3.ssd` | the game, on DFS floppies, for a 32016 at 6 MHz |
+| `classwar-VERSION-music.ssd` | the arenas' music, for a Music 5000: optional |
+| `classwar-VERSION-source.ssd` | the game's source, `classwar-py`: optional |
+| `classwar-VERSION.adl` | the game and its music, on an ADFS floppy, for a 32016 at 8 or 10 MHz |
+| `classwar-VERSION-source.adl` | the source, the same way |
+| `classwar-VERSION.zip` | everything, in a directory `ClassWar`, to unpack on a file server with SparkFS or SparkPlug: nothing to install |
+
+From the DFS floppies, put disc 1 in drive 0 and, at the Panos prompt:
+
+    dfs::0.install
+
+which makes `adfs::0.$.ClassWar` (or another directory, with `-dir NAME`) and copies the disc's part there. Then put
+in each next disc and type the line the one before it gives; then the music's and the source's, if you want them, with
+`dfs::0.install` again. From the ADFS floppy, which Panos calls `adfs::4`:
+
+    adfs::4.$.ClassWar.install
+
+Each disc's `readme-txt` says the same: `copy dfs::0.readme-txt` shows it. The game gives its version on the choosing
+screen, and for `micropy classwar-mpy +V`.
+
+For Beebium, `tools/make-disc.py` makes a whole hard disc image with Panos and the game on it
+([docs/development.md](docs/development.md)).
 
 ## Finding your way
 
@@ -168,6 +192,7 @@ Panos takes words beginning with `-` as options of its own, so the game's option
 | `+R N` | a league's rounds, by default enough for each robot to play as many games as there are arenas |
 | `+b` | once: one round, or one league or tournament, and then back to Panos |
 | `+T` | timings, at the end of a round: where the time went, and each robot's turns and thinking time |
+| `+V` | the version, and nothing else |
 
 Some examples:
 

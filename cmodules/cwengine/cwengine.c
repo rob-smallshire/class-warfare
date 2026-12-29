@@ -718,6 +718,7 @@ static mp_obj_t cw_step(void) {
             if (j == body_count) {
                 continue;
             }
+            body = &bodies[j];          // as the loop left it, which gcc can't see
             body->health -= DAMAGE;
             body->hurt = 1;
             bodies[bullet->owner].hits++;

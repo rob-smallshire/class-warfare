@@ -43,6 +43,7 @@ try:
 except ImportError:
     sprites = None
 
+VERSION = "2026.1"              # bump-my-version keeps it: see .bumpversion.toml
 CELL = 8                        # pixels a side of a wall cell
 COLS = ROWS = 32                # the arena: 256 pixels square, at the screen's left, the scores to its right
 TICKS = 3000                    # the longest battle
@@ -770,6 +771,7 @@ class Screen:
         state = {"cursor": 0, "first": 0, "arena": arena}
         self.clear(0, 0, 31, 31)
         self.text(1, 1, WALL_COLOUR, "Choose the robots")
+        self.text(31 - len(VERSION), 1, TEXT_COLOUR, VERSION)
         self.text(1, 25, TEXT_COLOUR, "UP, DOWN   choose")
         self.text(1, 26, TEXT_COLOUR, "SPACE      take or leave out")
         self.text(1, 27, TEXT_COLOUR, "LEFT,RIGHT the arena")
@@ -1369,6 +1371,9 @@ def main(argv):
         elif args[i] == "-n":
             ministry = False
             i += 1
+        elif args[i] == "-V":
+            print("Class Warfare %s" % VERSION)
+            return
         else:
             names.append(args[i])
             i += 1

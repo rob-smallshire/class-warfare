@@ -1,0 +1,43 @@
+# The one place Class Warfare's version is set, kept by bump-my-version. Versions are YYYY.N: the year, then the
+# release within it. A release bumps the version, which commits and tags:
+#
+#   uvx bump-my-version bump n          # 2026.1 -> 2026.2
+#   uvx bump-my-version bump year       # the first release of a new year: 2027.1
+#   git push --follow-tags
+#
+# The v* tag makes .github/workflows/build.yml make the discs and publish them as a release. Try a bump first with:
+#
+#   uvx bump-my-version bump --dry-run --verbose n
+#
+# The first release, 2026.1, needs no bump: git tag -a v2026.1 -m "Release v2026.1"
+#
+# The game shows its version on the choosing screen, and prints it for +V. tools/make-dist.py reads it from
+# classwar.py, for the discs' names and readmes.
+
+[tool.bumpversion]
+current_version = "2026.1"
+parse = "(?P<year>\\d{4})\\.(?P<n>\\d+)"
+serialize = ["{year}.{n}"]
+search = "{current_version}"
+replace = "{new_version}"
+regex = false
+ignore_missing_version = false
+ignore_missing_files = false
+allow_dirty = false
+commit = true
+tag = true
+tag_name = "v{new_version}"
+tag_message = "Release v{new_version}"
+message = "Release v{new_version}"
+
+# The year: always this year's; a change of year starts n again at 1
+[tool.bumpversion.parts.year]
+calver_format = "{YYYY}"
+
+[tool.bumpversion.parts.n]
+first_value = "1"
+
+[[tool.bumpversion.files]]
+filename = "classwar.py"
+search = 'VERSION = "{current_version}"'
+replace = 'VERSION = "{new_version}"'
