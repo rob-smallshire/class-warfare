@@ -115,6 +115,19 @@ finds every robot in `robots`, so it's there to choose the next time the game st
 On another computer, `python3 tools/new-robot.py mine` writes `robots/mine.py` from a template that already drives,
 fires and gets out of the Ministry's way, and `tools/make-disc.py` puts it on the disc.
 
+## Checking a robot
+
+Before fighting with it, check it:
+
+    check robots.mine-py
+
+This runs the file, makes its robot, and gives it turns in made-up situations, as in a round: nothing in sight, a
+robot ahead, being hit, the Ministry's warning. It says what goes wrong and at which line, or that the robot is ready
+and how long it thinks a turn. It doesn't load the arenas, so it is far quicker than starting the game. `check` alone
+checks every robot in `robots`, and `check` can be given several. It also warns of lines wider than the editor's 78 characters.
+
+A robot that goes wrong in a round stops where it is, and the results say why, with the line.
+
 ## Starting the game
 
     set dir adfs::0.$.ClassWar
@@ -204,6 +217,7 @@ Panos takes words beginning with `-` as options of its own, so the game's option
 | `+b` | once: one round, or one league or tournament, and then back to Panos |
 | `+T` | timings, at the end of a round: where the time went, and each robot's turns and thinking time |
 | `+V` | the version, and nothing else |
+| `+c` | check the robots, without playing: what `check` does ([Checking a robot](#checking-a-robot)) |
 
 Some examples:
 

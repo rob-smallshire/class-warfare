@@ -10,7 +10,11 @@ On Panos, make the robot's file by copying one, then edit it ([the README](../RE
     edit robots.lookout-py
 
 Replace what is there with each step in turn, save it (F5, `robots.lookout-py`, RETURN), quit (SHIFT-F3, `y`,
-RETURN), and fight:
+RETURN), check it, which finds most mistakes and says at which line, without starting the game:
+
+    check robots.lookout-py
+
+and fight:
 
     micropy classwar-mpy robots.lookout-py robots.tracker-py robots.sniper-py
 

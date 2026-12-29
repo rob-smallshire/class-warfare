@@ -14,6 +14,7 @@
 //                                         again from None
 //   cwengine.orders(n, speed, turn_rate, turret_turn_rate)   its standing orders, brought into range
 //   cwengine.sin(a), cos(a), atan2(north, east), angle(a)    the robots' trigonometry, in 256ths of a turn
+//   cwengine.fault_line(e, filename)       the line of the file an exception came from, or None
 //   cwengine.fire(n) -> bool              a bullet from robot n's turret, if its gun is ready
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
 //   cwengine.state(n) -> (alive, health, shots, hits, kills, bombed)   bombed: by the Ministry, times hit
@@ -279,6 +280,25 @@ static mp_obj_t cw_angle(mp_obj_t a_in) {
     return MP_OBJ_NEW_SMALL_INT(relative(mp_obj_get_int(a_in), 0));
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_angle_obj, cw_angle);
+
+// The line of the file FILENAME that the exception E came from, the last of it in the traceback, so the deepest; or
+// None. The traceback is kept as (file, line, function) for each place, the file as a qstr
+static mp_obj_t cw_fault_line(mp_obj_t e_in, mp_obj_t filename_in) {
+    size_t n, *values, i;
+    qstr filename = mp_obj_str_get_qstr(filename_in);
+    mp_obj_t line = mp_const_none;
+    if (!mp_obj_is_exception_instance(e_in)) {
+        return mp_const_none;
+    }
+    mp_obj_exception_get_traceback(e_in, &n, &values);
+    for (i = 0; i + 2 < n; i += 3) {
+        if (values[i] == filename && values[i + 1] != 0) {
+            line = MP_OBJ_NEW_SMALL_INT(values[i + 1]);
+        }
+    }
+    return line;
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(cw_fault_line_obj, cw_fault_line);
 
 // The Ministry's random numbers, 0 to n - 1: the game's own generator (classwar.py's Random), the same everywhere
 static int below(int n) {
@@ -1203,6 +1223,7 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_reset), MP_ROM_PTR(&cw_reset_obj) },
     { MP_ROM_QSTR(MP_QSTR_add), MP_ROM_PTR(&cw_add_obj) },
     { MP_ROM_QSTR(MP_QSTR_sense), MP_ROM_PTR(&cw_sense_obj) },
+    { MP_ROM_QSTR(MP_QSTR_fault_line), MP_ROM_PTR(&cw_fault_line_obj) },
     { MP_ROM_QSTR(MP_QSTR_sin), MP_ROM_PTR(&cw_sin_obj) },
     { MP_ROM_QSTR(MP_QSTR_cos), MP_ROM_PTR(&cw_cos_obj) },
     { MP_ROM_QSTR(MP_QSTR_atan2), MP_ROM_PTR(&cw_atan2_obj) },

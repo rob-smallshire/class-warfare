@@ -273,6 +273,7 @@ def main():
         ("micropy-rif", (work_dirpath / "micropy-classwar-rif").read_bytes(), None),
         ("classwar-mpy", make_disc.bytecode(GAME_DIRPATH / "classwar.py"), "game"),
         ("classwar-cmd", (GAME_DIRPATH / "classwar.cmd").read_bytes(), "start"),
+        ("check-cmd", (GAME_DIRPATH / "check.cmd").read_bytes(), "check"),
         ("setup-vdu", make_splash.SETUP_VDU, "vdu"),
         ("logo-dat", (GAME_DIRPATH / "art" / "logo.dat").read_bytes(), "logo"),
         ("splash-scr", make_splash.screen_bytes(make_splash.cover(Image.open(GAME_DIRPATH / "art" / "splash.png"))),
@@ -320,7 +321,9 @@ def main():
         first, then the parts fill the space they leave: so that DFS's 31 names a side don't leave space unused"""
         licence_sectors = sectors(len(licence_data))
         sides = [[]]
-        used = [4 + licence_sectors]            # each side's catalogue, readme-txt and licence-txt, and its files
+        # Each side's catalogue and readme-txt, and its files; and the first's licence-txt, which its install copies:
+        # the others leave it out, for room
+        used = [4 + licence_sectors]
 
         def full(side, data):
             """Whether DATA would overfill SIDE, with its install-cmd, which grows with the files it copies"""
@@ -333,7 +336,7 @@ def main():
         for panos_name, data, dfs_name in whole:
             if full(-1, data) or len(sides[-1]) >= most:
                 sides.append([])
-                used.append(4 + licence_sectors)
+                used.append(4)
             sides[-1].append((panos_name, data, f"d.{dfs_name}"))
             used[-1] += sectors(len(data))
         # Then micropy-rif, in parts that fill what the sides have left, and more sides if need be
@@ -344,7 +347,7 @@ def main():
             while offset < len(data):
                 if side == len(sides):
                     sides.append([])
-                    used.append(4 + licence_sectors)
+                    used.append(4)
                 room = DFS_SECTORS - used[side] - install_sectors(len(sides[side]) + 1)
                 if room < 8 or len(sides[side]) + 3 >= DFS_FILES:
                     side += 1
@@ -401,7 +404,8 @@ def main():
 
             add("e.install", install)
             add("t.readme", disc_readme(readme_lines(number, count)))
-            add("t.licence", licence_data)
+            if number == 1:
+                add("t.licence", licence_data)
             for panos_name, data, dfs_name in side:
                 add(dfs_name, data)
             made.append(image_filepath)

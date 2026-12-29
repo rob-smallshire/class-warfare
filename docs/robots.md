@@ -329,8 +329,12 @@ The Ministry deals with robots that hide.
 
 ## When a robot goes wrong
 
+`check robots.mine-py` on Panos (`micropython classwar.py +c robots/mine.py` elsewhere) finds most of what can go
+wrong before a round: it runs the file, makes the robot, and gives it turns in made-up situations, saying what goes
+wrong and at which line.
+
 If `think` raises an exception, the robot stops where it is and thinks no more; if `__init__` does, the robot sits
-the round out where it started. The game goes on, and says why at the end. A robot that never finishes thinking
+the round out where it started. The game goes on, and says why, and at which line, at the end. A robot that never finishes thinking
 stops the game until ESCAPE.
 
 ## Speed

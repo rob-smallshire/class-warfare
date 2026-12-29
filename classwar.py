@@ -145,6 +145,7 @@ KEYS_TOURNAMENT = (ord("T"), ord("t"))  # or a tournament
 WAIT_TABLE = 1500
 WAIT_RESULTS = 1000
 WAIT_FINAL = 3000
+ROBOT_WIDEST = 78                       # the Panos editor's lines, as tools/make-disc.py has it
 ROUND_TIMES = (60, 90, 120, 150, 180)   # the seconds a round may be given, setting one up
 
 
@@ -246,6 +247,15 @@ class Robot:
     def fire(self):
         """Fire a bullet the way the turret faces, if the gun is ready (self.gun is 0)."""
         self._fire = True
+
+
+def give_senses(robot, senses, tick):
+    """What ROBOT knows before a turn, from SENSES as cwengine.sense gives them, at TICK"""
+    (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hit, robot.ahead,
+     robot.targets, robot.warning) = senses
+    robot.threatened = threatened(robot)
+    robot.tick = tick
+    robot._fire = False
 
 
 def threatened(robot):
@@ -476,7 +486,7 @@ class Game:
                 robot = cls()
             except Exception as e:
                 robot = Robot()
-                broken = "%s: %s" % (type(e).__name__, e)
+                broken = fault(e, getattr(cls, "_filename", ""))
             body = Body(robot, index, (cls.name or cls.__name__)[:9])
             body.broken = broken
             body.chance = chance
@@ -496,11 +506,7 @@ class Game:
     def think(self, body):
         robot = body.robot
         Chance.current = body.chance
-        (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hit,
-         robot.ahead, robot.targets, robot.warning) = cwengine.sense(body.index)
-        robot.threatened = threatened(robot)
-        robot.tick = self.tick
-        robot._fire = False
+        give_senses(robot, cwengine.sense(body.index), self.tick)
         body.turns += 1
         try:
             if self.fair:
@@ -510,7 +516,7 @@ class Game:
             else:
                 robot.think()
         except Exception as e:
-            body.broken = "%s: %s" % (type(e).__name__, e)
+            body.broken = fault(e, getattr(type(robot), "_filename", ""))
             cwengine.orders(body.index, 0, 0, 0)
             return
         cwengine.orders(body.index, robot._speed, robot._turn_rate, robot._turret_turn_rate)
@@ -1561,8 +1567,17 @@ def beside_game(game_filename, dirname):
     return game_filename[:i + 1] + dirname if i >= 0 else dirname
 
 
+def fault(e, filename):
+    """What went wrong in a robot's file: the exception's type and words, and the line of FILENAME it came from, if
+    the traceback has one"""
+    words = "%s: %s" % (type(e).__name__, e) if str(e) else type(e).__name__
+    line = cwengine.fault_line(e, filename)
+    return "line %d: %s" % (line, words) if line else words
+
+
 def load(filename):
-    """The Robot subclasses that a file defines."""
+    """The Robot subclasses that a file defines, each with the file's name, as _filename, for what goes wrong in it.
+    ValueError if it can't be read, or run, or defines no robot, saying why and, if it can, at which line."""
     try:
         with open(filename) as file:
             source = file.read()
@@ -1571,12 +1586,86 @@ def load(filename):
     namespace = dict(ROBOT_NAMES)
     namespace["Robot"] = Robot
     namespace["__name__"] = filename
-    exec(source, namespace)
+    try:
+        exec(compile(source, filename, "exec"), namespace)
+    except Exception as e:
+        raise ValueError("%s, %s" % (filename, fault(e, filename)))
     found = [value for value in namespace.values()
              if isinstance(value, type) and issubclass(value, Robot) and value is not Robot]
     if not found:
         raise ValueError("%s defines no Robot" % filename)
+    for cls in found:
+        cls._filename = filename
     return found
+
+
+# The checker's made-up turns (+c): a name, then the senses as cwengine.sense gives them: x, y, heading, turret,
+# health, gun, bumped, hit, ahead, targets, warning
+CHECKS = (
+    ("nothing in sight", (128, 128, 0, 0, 100, 0, None, None, 160, [], None)),
+    ("a robot ahead of the gun", (128, 128, 64, 0, 100, 0, None, None, 160, [(80, 2)], None)),
+    ("robots either side", (100, 160, 32, -20, 90, 3, None, None, 96, [(40, -12), (120, 9), (120, 14)], None)),
+    ("against a wall, hit from behind", (12, 128, 128, 40, 30, 6, 0, -120, 0, [], None)),
+    ("in a corner, bumped on the side", (12, 12, 96, 127, 100, 0, 64, None, 0, [], None)),
+    ("the Ministry's warning on it", (130, 120, 200, -128, 60, 0, None, 30, 40, [(200, -16)], (120, 128, 40, 25))),
+    ("the Ministry bombing", (122, 126, 10, 5, 20, 0, -64, 0, 8, [], (120, 128, 40, 0))),
+)
+CHECK_TURNS = 3             # turns of each, five ticks apart
+
+
+def check(filenames):
+    """+c: each robot's file run, and each robot it defines made and given turns in CHECKS's made-up situations, as
+    in a round; what goes wrong said, with its line, and on Panos how long it thinks. Without the arenas or the
+    screen, so quick. True if all is well."""
+    well = True
+    for filename in filenames:
+        wide = 0
+        try:
+            with open(filename) as file:
+                for number, line in enumerate(file.read().split("\n"), 1):
+                    if len(line.rstrip()) > ROBOT_WIDEST:
+                        wide += 1
+                        if wide == 1:
+                            print("%s, line %d: wider than %d characters, the editor's lines" %
+                                  (filename, number, ROBOT_WIDEST))
+            classes = load(filename)
+        except ValueError as e:
+            print(e)
+            well = False
+            continue
+        if wide > 1:
+            print("%s: %d lines wider than %d" % (filename, wide, ROBOT_WIDEST))
+        for index, cls in enumerate(classes):
+            name = (cls.name or cls.__name__)[:9]
+            Chance.current = Chance.seeded(1, index)
+            try:
+                robot = cls()
+            except Exception as e:
+                print("%s: %s's __init__, %s" % (filename, name, fault(e, filename)))
+                well = False
+                continue
+            tick, turns, used, fired = 0, 0, 0, 0
+            for words, senses in CHECKS:
+                for _ in range(CHECK_TURNS):
+                    give_senses(robot, senses, tick)
+                    begun = centiseconds()
+                    try:
+                        robot.think()
+                    except Exception as e:
+                        print("%s: %s, %s: %s" % (filename, name, words, fault(e, filename)))
+                        well = False
+                        break
+                    used += since(begun)
+                    turns += 1
+                    fired += robot._fire
+                    tick += 5
+                else:
+                    continue
+                break
+            else:
+                timed = ", about %d centiseconds a turn" % ((used + turns // 2) // turns) if beeb else ""
+                print("%s: %s is ready: %d turns, %d shots%s" % (filename, name, turns, fired, timed))
+    return well
 
 
 def competition_maker(kind, classes, size, rounds):
@@ -1696,6 +1785,7 @@ def main(argv):
     size = None
     rounds = None
     arena_given = False
+    checking = False
     names = []
     i = 0
     while i < len(args):
@@ -1737,6 +1827,9 @@ def main(argv):
         elif args[i] == "-V":
             print("Class Warfare %s" % VERSION)
             return
+        elif args[i] == "-c":
+            checking = True
+            i += 1
         else:
             names.append(args[i])
             i += 1
@@ -1754,6 +1847,9 @@ def main(argv):
         if not filenames:
             print("classwar: no robots in %s" % dirname)
             return
+    if checking:
+        check(filenames)
+        return
     choosing = dirname is not None and sprites is not None and not once and kind is None
 
     # The arenas, each an Arena, or why it can't be read; the one named first
@@ -1897,10 +1993,10 @@ def main(argv):
                     break
         finally:
             screen.close()
-    if game is None:
+    # The last round's results, for the record: not after rounds played on the screen, which showed them, unless the
+    # run was one round (+b) or timed (+T)
+    if game is None or screen and not once and not timing:
         return
-
-    # The last round's results, for the record
     print("%s, seed %d: %d ticks%s" % (game.arena_name, game.seed, game.tick, ", stopped" if game.stopped else ""))
     if timing:
         print("heap free: %d at the start, %d at the end" % tuple(game.heap))
