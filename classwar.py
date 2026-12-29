@@ -75,6 +75,65 @@ DEFAULT_ARENA = "bloc"
 PALETTE = (0, 1, 3, 6)          # black, red, yellow, cyan
 WALL_COLOUR = 3
 TEXT_COLOUR = 2                 # the words of choosing and of the results
+RULE_COLOUR = 1                 # the frames round the parts of a screen, and what it says to the player
+# The game's font, characters 32 to 126 as VDU 23 codes that define them: ZX Eurostile Wider, by DamienG
+# (https://damieng.com/zx-origins), of his ZX Origins collection, free for use in games; not under the game's licence
+# (see LICENSE). Screen.open defines them, and Screen.close puts back the MOS's own
+FONT = (
+    b"\x17\x20\x00\x00\x00\x00\x00\x00\x00\x00\x17\x21\x18\x18\x18\x18\x00\x18\x18\x00\x17\x22\x6c\x6c\x48"
+    b"\x00\x00\x00\x00\x00\x17\x23\x36\x36\x7f\x36\xfe\x6c\x6c\x00\x17\x24\x7c\xd6\xd0\x7c\x16\xd6\x7c\x00"
+    b"\x17\x25\x70\xda\xdc\x78\x1e\x3b\x5b\x0e\x17\x26\x78\xcc\xc0\x76\xdc\xcc\x76\x00\x17\x27\x30\x30\x20"
+    b"\x00\x00\x00\x00\x00\x17\x28\x18\x30\x30\x30\x30\x30\x18\x00\x17\x29\x30\x18\x18\x18\x18\x18\x30\x00"
+    b"\x17\x2a\x00\x24\x18\x66\x18\x24\x00\x00\x17\x2b\x00\x18\x18\x7e\x18\x18\x00\x00\x17\x2c\x00\x00\x00"
+    b"\x00\x00\x18\x18\x10\x17\x2d\x00\x00\x00\xfe\x00\x00\x00\x00\x17\x2e\x00\x00\x00\x00\x00\x18\x18\x00"
+    b"\x17\x2f\x02\x06\x0c\x18\x30\x60\x40\x00\x17\x30\x7c\xc6\xc6\xc6\xc6\xc6\x7c\x00\x17\x31\x1c\x3c\x6c"
+    b"\x0c\x0c\x0c\x0c\x00\x17\x32\x7c\xc6\x06\x1c\x70\xc0\xfe\x00\x17\x33\x7c\xc6\x06\x1c\x06\xc6\x7c\x00"
+    b"\x17\x34\x0c\x1c\x3c\x6c\xcc\xfe\x0c\x00\x17\x35\xfe\xc0\xfc\xc6\x06\xc6\x7c\x00\x17\x36\x7c\xc6\xc0"
+    b"\xfc\xc6\xc6\x7c\x00\x17\x37\xfe\x06\x0c\x18\x30\x60\xc0\x00\x17\x38\x7c\xc6\xc6\x7c\xc6\xc6\x7c\x00"
+    b"\x17\x39\x7c\xc6\xc6\x7e\x06\xc6\x7c\x00\x17\x3a\x00\x18\x18\x00\x00\x18\x18\x00\x17\x3b\x00\x18\x18"
+    b"\x00\x00\x18\x18\x10\x17\x3c\x00\x0e\x38\xe0\x38\x0e\x00\x00\x17\x3d\x00\x00\x7e\x00\x7e\x00\x00\x00"
+    b"\x17\x3e\x00\xe0\x38\x0e\x38\xe0\x00\x00\x17\x3f\x7c\xc6\x06\x1c\x00\x18\x18\x00\x17\x40\x3c\x42\x9d"
+    b"\xb5\xb5\x9a\x40\x3e\x17\x41\x38\x38\x6c\x6c\x7c\xc6\xc6\x00\x17\x42\xfc\xc6\xc6\xfc\xc6\xc6\xfc\x00"
+    b"\x17\x43\x7c\xc6\xc0\xc0\xc0\xc6\x7c\x00\x17\x44\xfc\xc6\xc6\xc6\xc6\xc6\xfc\x00\x17\x45\x7e\x60\x60"
+    b"\x7e\x60\x60\x7e\x00\x17\x46\x7e\x60\x60\x7e\x60\x60\x60\x00\x17\x47\x7c\xc6\xc0\xde\xc6\xc6\x7c\x00"
+    b"\x17\x48\xc6\xc6\xc6\xfe\xc6\xc6\xc6\x00\x17\x49\x18\x18\x18\x18\x18\x18\x18\x00\x17\x4a\x06\x06\x06"
+    b"\x06\x66\x66\x3c\x00\x17\x4b\xc6\xcc\xd8\xf0\xd8\xcc\xc6\x00\x17\x4c\x60\x60\x60\x60\x60\x60\x7e\x00"
+    b"\x17\x4d\xc6\xee\xfe\xd6\xd6\xc6\xc6\x00\x17\x4e\xc6\xe6\xf6\xde\xce\xc6\xc6\x00\x17\x4f\x7c\xc6\xc6"
+    b"\xc6\xc6\xc6\x7c\x00\x17\x50\xfc\xc6\xc6\xc6\xfc\xc0\xc0\x00\x17\x51\x7c\xc6\xc6\xc6\xdc\xcc\x76\x00"
+    b"\x17\x52\xfc\xc6\xc6\xfc\xc6\xc6\xc6\x00\x17\x53\x7c\xc6\xc0\x7c\x06\xc6\x7c\x00\x17\x54\x7e\x18\x18"
+    b"\x18\x18\x18\x18\x00\x17\x55\xc6\xc6\xc6\xc6\xc6\xc6\x7c\x00\x17\x56\xc6\xc6\x6c\x6c\x6c\x38\x38\x00"
+    b"\x17\x57\xc6\xc6\xd6\xd6\xfe\xee\xc6\x00\x17\x58\xc6\xc6\x6c\x38\x6c\xc6\xc6\x00\x17\x59\x66\x66\x66"
+    b"\x3c\x18\x18\x18\x00\x17\x5a\x7e\x06\x0c\x18\x30\x60\x7e\x00\x17\x5b\x38\x30\x30\x30\x30\x30\x38\x00"
+    b"\x17\x5c\x40\x60\x30\x18\x0c\x06\x02\x00\x17\x5d\x1c\x0c\x0c\x0c\x0c\x0c\x1c\x00\x17\x5e\x10\x38\x6c"
+    b"\xc6\x00\x00\x00\x00\x17\x5f\x00\x00\x00\x00\x00\x00\x00\xff\x17\x60\x00\x00\x00\x00\x00\x00\x00\x00"
+    b"\x17\x61\x00\x00\x7c\x06\x7e\xc6\x7e\x00\x17\x62\xc0\xc0\xdc\xe6\xc6\xe6\xdc\x00\x17\x63\x00\x00\x7c"
+    b"\xc6\xc0\xc6\x7c\x00\x17\x64\x06\x06\x76\xce\xc6\xce\x76\x00\x17\x65\x00\x00\x7c\xc6\xfe\xc0\x7e\x00"
+    b"\x17\x66\x1e\x30\x7e\x30\x30\x30\x30\x00\x17\x67\x00\x00\x76\xce\xc6\x7e\x06\x7c\x17\x68\xc0\xc0\xdc"
+    b"\xe6\xc6\xc6\xc6\x00\x17\x69\x18\x00\x18\x18\x18\x18\x18\x00\x17\x6a\x18\x00\x18\x18\x18\x18\x18\x30"
+    b"\x17\x6b\xc0\xc0\xc6\xcc\xf8\xcc\xc6\x00\x17\x6c\x18\x18\x18\x18\x18\x18\x18\x00\x17\x6d\x00\x00\xec"
+    b"\xfe\xd6\xd6\xd6\x00\x17\x6e\x00\x00\xdc\xe6\xc6\xc6\xc6\x00\x17\x6f\x00\x00\x7c\xc6\xc6\xc6\x7c\x00"
+    b"\x17\x70\x00\x00\xdc\xe6\xc6\xe6\xdc\xc0\x17\x71\x00\x00\x76\xce\xc6\xce\x76\x06\x17\x72\x00\x00\xdc"
+    b"\xe6\xc0\xc0\xc0\x00\x17\x73\x00\x00\x7e\xc0\x7c\x06\xfc\x00\x17\x74\x60\x60\xfc\x60\x60\x66\x3c\x00"
+    b"\x17\x75\x00\x00\xc6\xc6\xc6\xce\x76\x00\x17\x76\x00\x00\xc6\xc6\x6c\x6c\x38\x00\x17\x77\x00\x00\xd6"
+    b"\xd6\xfe\x6c\x6c\x00\x17\x78\x00\x00\xc6\x6c\x38\x6c\xc6\x00\x17\x79\x00\x00\xc6\xc6\x6c\x38\x30\x60"
+    b"\x17\x7a\x00\x00\x7e\x0c\x18\x30\x7e\x00\x17\x7b\x0c\x18\x18\x30\x18\x18\x0c\x00\x17\x7c\x18\x18\x18"
+    b"\x18\x18\x18\x18\x18\x17\x7d\x30\x18\x18\x0c\x18\x18\x30\x00\x17\x7e\x32\x7e\x4c\x00\x00\x00\x00\x00"
+)
+
+# Characters defined for the screens (Screen.glyphs): a second processor explodes the BBC Micro's font, so 128 up
+# can be had. Lines and rounded corners for frames; arrows for the cursor keys
+# made with chr as the game runs, not written "\x80": mpy-cross keeps such a string as UTF-8, two bytes on Panos,
+# whose MicroPython has no Unicode
+H, V, TOP_LEFT, TOP_RIGHT, BOTTOM_LEFT, BOTTOM_RIGHT = (chr(code) for code in range(128, 134))
+UP, DOWN, LEFT, RIGHT = (chr(code) for code in range(136, 140))
+GLYPHS = (
+    (0, 0, 0, 255, 0, 0, 0, 0), (16, 16, 16, 16, 16, 16, 16, 16),               # a line across, a line down
+    (0, 0, 0, 7, 8, 16, 16, 16), (0, 0, 0, 224, 16, 16, 16, 16),                 # the top corners
+    (16, 16, 8, 7, 0, 0, 0, 0), (16, 16, 16, 224, 0, 0, 0, 0),                   # the bottom corners
+    None, None,
+    (24, 60, 126, 255, 24, 24, 24, 0), (24, 24, 24, 255, 126, 60, 24, 0),        # up, down
+    (16, 48, 127, 255, 127, 48, 16, 0), (8, 12, 254, 255, 254, 12, 8, 0),        # left, right
+)
 
 # Keys, with the cursor keys as codes (OSBYTE 4, 1) and ESCAPE as a key (OSBYTE 229, 1)
 KEY_ESCAPE, KEY_RETURN, KEY_SPACE, KEY_LEFT, KEY_RIGHT, KEY_DOWN, KEY_UP = 27, 13, 32, 136, 137, 138, 139
@@ -201,6 +260,32 @@ class Body:
         self.turns = 0
 
 
+def collect_garbage():
+    """The game collects its garbage after each arena or robot it loads, so that what it keeps lies together low in
+    the heap, not spread through it, splitting its free space until a robot's source has no room; and at the end of
+    each round, when the tanks are still and a pause is expected. A collection takes longer the more the game keeps
+    and the more of the heap it has used: its MicroPython keeps the heap to 512 KB on Panos (cmodules/sprites), as
+    with more a collection can take many seconds."""
+    gc.collect()
+
+
+class Cover:
+    """The cover that classwar.cmd shows while the game loads, with the VDU drivers off (VDU 21), so that Panos's words
+    don't write over it: up, if so, as the game starts. The game says what it is doing on its bottom row as it loads,
+    and the cover stays until the first screen is ready to be drawn (Screen.reveal)."""
+    up = False
+
+    @staticmethod
+    def find():
+        Cover.up = sprites is not None and bool(beeb.osbyte(117)[0] & 128)     # the VDU status: VDU 21 in force
+
+    @staticmethod
+    def say(words):
+        """WORDS on the bottom row, on black, the VDU drivers on for them only"""
+        if Cover.up:
+            beeb.vdu(6, 17, 3, 31, 1, 31, words[:37] + " " * (37 - len(words)), 21)
+
+
 def centiseconds():
     # The host's clock, for timing the game's parts; 0 without the beeb module
     if beeb is None:
@@ -223,10 +308,11 @@ class Arena:
     """An arena, from its file, such as arenas.bloc-arn on Panos or arenas/bloc.arn elsewhere: lines of notes;
     'name' and words, for the scores' side; 'palette' and the four colours it uses (0 to 7, as VDU 19), the floor's
     first; and 32 rows of 32 cells, # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and the
-    radar pass over it), . or a space open, 1 to 6 where robots start, their middles at the cell's middle. A round uses the first starts, as many as it has robots, one more if that is odd, and gives them
-    out at random: in pairs a half turn apart (1 and 2, 3 and 4, 5 and 6) starting is fair; or an arena can be unfair,
-    its first starts the best placed. The cells round the edge must be walls. Its picture, if it has one, is the file
-    of the same name with type art: see tools/make-arena.py."""
+    radar pass over it), . or a space open, 1 to 6 where robots start, their middles at the cell's middle. A round
+    uses the first starts, as many as it has robots, one more if that is odd, and gives them out at random: in pairs
+    a half turn apart (1 and 2, 3 and 4, 5 and 6) starting is fair; or an arena can be unfair, its first starts the
+    best placed. The cells round the edge must be walls. Its picture, if it has one, is the file of the same name
+    with type art: see tools/make-arena.py."""
 
     def __init__(self, filename):
         self.filename = filename
@@ -656,12 +742,41 @@ def tournament_stages(robots, size):
     return stages
 
 
+class Batch:
+    """Screen.batch()'s: VDU codes kept, then sent at once"""
+    def __init__(self, screen):
+        self.screen = screen
+
+    def __enter__(self):
+        screen = self.screen
+        if not screen.batching:
+            screen.out = bytearray()
+        screen.batching += 1
+        return screen
+
+    def __exit__(self, *exception):
+        screen = self.screen
+        screen.batching -= 1
+        if not screen.batching:
+            out, screen.out = screen.out, None
+            screen.reveal()
+            if out:
+                sprites.vdu(out)
+        return False
+
+
 class Screen:
     """The game on the BBC Micro's screen, through the beeb and sprites modules, in MODE 1 with shadow memory: the
     arena on the left, 256 pixels square, text columns 0 to 31, where robots are chosen, rounds fought and results
     shown; and the scores on the right, in columns 32 to 39. Open from the first choice to the end of the game."""
 
     def __init__(self):
+        self.out = None                 # VDU codes kept to go to the host at once, in a batch
+        self.pending = None             # what open() keeps to send first: see reveal
+        self.places = {}                # each key's words in the keys frame: (column, row, width)
+        self.sound_at = None            # Q's, if the screen shows them, kept up to date
+        self.glyph_codes = None
+        self.batching = 0
         self.mode = None
         self.status = None
         self.game = None
@@ -671,18 +786,18 @@ class Screen:
         self.piece = bytearray(512)     # pictures and music read through it, a piece at a time: little garbage
 
     def open(self):
-        # VDU 6 first: the splash screen (classwar-cmd) leaves the VDU drivers off, so that Panos's words don't
-        # write over it while MicroPython starts
-        beeb.vdu(6)
+        # The cover (classwar-cmd) stays until the first screen is ready to be drawn: the mode is changed, with the
+        # VDU drivers turned on again (the cover leaves them off, so that Panos's words don't write over it), the
+        # palette set and the font defined, as the first VDU codes sent after this (reveal)
+        self.out, self.batching = None, 0
         self.mode = beeb.mode()
         beeb.osbyte(229, 1)             # ESCAPE as a key
         beeb.osbyte(4, 1)               # the cursor keys as codes
         beeb.osbyte(15, 1)              # and none typed before
-        beeb.mode(129)
-        beeb.vdu(*CURSOR_OFF)
-        self.palette(PALETTE)
-        sprites.open()
-        sprites.sound(self.sound)
+        # The font's explosion (OSBYTE &B6), so that OSBYTE 20 can put the MOS's own font back as it was
+        self.explosion = beeb.osbyte(182, 0, 255)[0]
+        Cover.say("Drawing the screen")
+        self.pending = bytes([6, 22, 129] + CURSOR_OFF + self.palette_codes(PALETTE))
         try:
             with open("logo-dat" if os.sep == "." else "art/logo.dat", "rb") as logo:
                 self.logo = logo_pieces(logo.read())    # now, while the heap has room in one piece
@@ -694,19 +809,62 @@ class Screen:
         sprites.sound(self.sound)
         if self.music:
             sprites.music_play(self.sound)
+        if self.sound_at:
+            column, row, width = self.sound_at
+            self.text(column, row, TEXT_COLOUR, self.sound_words(), width)
+
+    def sound_words(self):
+        return "sound on" if self.sound else "sound off"
 
     def palette(self, colours):
+        self.vdu(bytes(self.palette_codes(colours)))
+
+    @staticmethod
+    def palette_codes(colours):
         out = []
         for logical, actual in enumerate(colours):
             out += [19, logical, actual, 0, 0, 0]
-        beeb.vdu(*out)
+        return out
+
+    def reveal(self):
+        """The codes open() kept, if not sent yet: the cover gives way to the game's screen. Before anything else is
+        drawn"""
+        if self.pending is not None:
+            Cover.up = False
+            codes, self.pending = self.pending, None
+            beeb.vdu(codes)
+            # The sprites' code to the host after the mode change, not before: it puts the tanks' shapes at &3000,
+            # in main memory, which MODE 129 doesn't show, but the cover's MODE 1 does
+            sprites.open()
+            sprites.sound(self.sound)
+            sprites.vdu(FONT)
 
     def close(self):
         sprites.stop()                  # and with the tanks, any sound still playing, if a round was cut short
+        beeb.vdu(6)                     # the VDU drivers on, if the cover was never replaced
         beeb.osbyte(4, 0)
         beeb.osbyte(229, 0)
         beeb.osbyte(15, 1)
+        beeb.osbyte(20, self.explosion)
         beeb.mode(self.mode)
+
+    def vdu(self, *codes):
+        """VDU CODES, each a number, a string or bytes: now, or in a batch, with the rest of it"""
+        out = self.out
+        if out is None:
+            self.reveal()
+            beeb.vdu(*codes)
+        elif len(codes) == 1 and not isinstance(codes[0], int):
+            out.extend(codes[0].encode() if isinstance(codes[0], str) else codes[0])
+        else:
+            out.extend(bytes(codes))        # numbers: in C, not one at a time in Python
+
+    def batch(self):
+        """with screen.batch(): the VDU codes sent meanwhile go to the host at the end, through the host's own
+        OSWRCH (sprites.vdu). A call of beeb.vdu costs some 30 ms on a 6 MHz 32016, whatever it carries, and a byte
+        about 1 ms more; sprites.vdu's bytes cross the Tube several times faster. Batches may be nested; only VDU
+        codes may be sent within one"""
+        return Batch(self)
 
     def key(self):
         """The next key typed"""
@@ -716,25 +874,113 @@ class Screen:
                 return key
 
     def text(self, column, row, colour, words, width=0):
-        """WORDS at COLUMN, ROW in COLOUR, padded with spaces to WIDTH"""
-        beeb.vdu(17, colour, 31, column, row, words + " " * (width - len(words)))
+        """WORDS at COLUMN, ROW in COLOUR, padded with spaces to WIDTH; characters from 128 (GLYPHS) as themselves"""
+        words += " " * (width - len(words))
+        data = words.encode()
+        if len(data) != len(words):
+            data = bytes(ord(ch) for ch in words)       # not as UTF-8, where strings are Unicode
+        if self.out is None:
+            self.reveal()
+            beeb.vdu(17, colour, 31, column, row, data)
+        else:
+            self.out.extend(bytes((17, colour, 31, column, row)))
+            self.out.extend(data)
+
+    def frame(self, left, top, right, bottom, heading="", footing=""):
+        """A frame round the text cells inside LEFT, TOP, RIGHT, BOTTOM, which it is drawn on: rounded, in
+        RULE_COLOUR, HEADING set in its top and FOOTING in its bottom"""
+        inside = right - left - 1
+        self.text(left, top, RULE_COLOUR, TOP_LEFT + H * inside + TOP_RIGHT)
+        self.text(left, bottom, RULE_COLOUR, BOTTOM_LEFT + H * inside + BOTTOM_RIGHT)
+        # The sides, as lines down the corners' pixel column 3 (a MODE 1 pixel is 4 units across, a text cell 32)
+        y0, y1 = 1023 - (top + 1) * 32, 1024 - bottom * 32
+        for column in (left, right):
+            x = column * 32 + 12
+            self.vdu(18, 0, RULE_COLOUR, 25, 4, x & 255, x >> 8, y0 & 255, y0 >> 8, 25, 5, x & 255, x >> 8,
+                     y1 & 255, y1 >> 8)
+        if heading:
+            self.text(left + 2, top, WALL_COLOUR, " %s " % heading)
+        if footing:
+            self.footing(left, bottom, right, footing)
+
+    def page(self, title, right=""):
+        """A screen's start: its text area cleared, the frames' characters, TITLE on row 1 and RIGHT at its end. In a
+        batch, as the rest of the screen should be"""
+        self.clear(0, 0, 31, 31)
+        self.glyphs()
+        self.places, self.sound_at = {}, None
+        self.text(1, 1, WALL_COLOUR, title[:30 - len(right)])
+        if right:
+            self.text(31 - len(right), 1, TEXT_COLOUR, right)
+
+    def keys(self, pairs):
+        """The keys frame, rows 25 to 30: PAIRS, each (key, what it does), one a line, or two a line if more than
+        four; Q's words say whether the sound is on, and are kept so (toggle_sound)"""
+        self.frame(0, 25, 31, 30, "Keys")
+        two = len(pairs) > 4
+        for i, (key, words) in enumerate(pairs):
+            if two:
+                column, row = (2 if i % 2 == 0 else 16), 26 + i // 2
+                at = column + len(key) + 1
+                width = (15 if i % 2 == 0 else 31) - at
+            else:
+                column, row, at = 2, 26 + i, 10
+                width = 31 - at
+            if key == "Q":
+                words = self.sound_words()
+                self.sound_at = (at, row, width)
+            self.text(column, row, WALL_COLOUR, key)
+            self.text(at, row, TEXT_COLOUR, words[:width])
+            self.places[key] = (at, row, width)
+
+    def message(self, words, colour=TEXT_COLOUR):
+        """WORDS centred on row 23, between the main frame and the keys"""
+        words = words[:32]
+        self.text(0, 23, colour, " " * ((32 - len(words)) // 2) + words, 32)
+
+    def footing(self, left, bottom, right, words):
+        """WORDS set in the bottom of a frame, the rest of it line"""
+        self.text(left + 1, bottom, RULE_COLOUR, H * (right - left - 1))
+        self.text(left + 2, bottom, TEXT_COLOUR, " %s " % words)
 
     def clear(self, left, top, right, bottom):
         # A text window over the cells, cleared to black; then the whole screen again
-        beeb.vdu(28, left, bottom, right, top, 17, 128, 12, 26)
+        self.vdu(28, left, bottom, right, top, 17, 128, 12, 26)
+
+    def block(self, colour, x, y, width, height):
+        """A rectangle filled in COLOUR, its bottom left at graphics (X, Y), as two triangles: the MOS has no
+        rectangle fill"""
+        x1, y1 = x + width - 1, y + height - 1
+        self.vdu(18, 0, colour, 25, 4, x & 255, x >> 8, y & 255, y >> 8, 25, 4, x1 & 255, x1 >> 8, y & 255, y >> 8,
+                 25, 85, x & 255, x >> 8, y1 & 255, y1 >> 8, 25, 85, x1 & 255, x1 >> 8, y1 & 255, y1 >> 8)
+
+    def glyphs(self):
+        """GLYPHS, defined as characters from 128: their codes made the first time, and kept"""
+        if self.glyph_codes is None:
+            self.glyph_codes = b"".join(bytes((23, code) + rows) for code, rows in enumerate(GLYPHS, 128) if rows)
+        self.vdu(self.glyph_codes)
 
     def draw_side(self, names, arena, named=True):
-        """The title, and each robot's name, and its tank as it looks facing north, by where the host will draw its
-        health (see the host's scores in host/sprites.asm): the host draws what changes; and the arena's name, if
-        NAMED"""
-        self.clear(32, 0, 39, 31)
-        # In pieces, a few hundred bytes each: after a few rounds the heap may have no larger piece free
-        for design, icon in enumerate(ICONS):
-            out = []
-            for i in range(4):
-                out += [23, ICON_CODE + design * 4 + i] + list(icon[i * 8:i * 8 + 8])
-            beeb.vdu(*out)
-        self.draw_logo(arena.palette)
+        """The side: the logo, the robots (draw_names), and the arena's name, if NAMED"""
+        with self.batch():
+            self.clear(32, 0, 39, 31)
+            for design, icon in enumerate(ICONS):
+                out = []
+                for i in range(4):
+                    out += [23, ICON_CODE + design * 4 + i] + list(icon[i * 8:i * 8 + 8])
+                self.vdu(bytes(out))
+            self.draw_logo(arena.palette)
+            self.draw_names(names)
+            out = [17, WALL_COLOUR]
+            for row, words in enumerate(name_lines(arena.name, 8)[:2] if named else []):
+                out += [31, 32 + (8 - len(words)) // 2, 27 + row] + [ord(ch) for ch in words]
+            self.vdu(bytes(out))
+
+    def draw_names(self, names):
+        """Each robot's name, and its tank as it looks facing north, by where the host will draw its health (see the
+        host's scores in host/sprites.asm): the host draws what changes. In place of those there, with the tanks'
+        characters that draw_side defined"""
+        self.clear(32, 4, 39, 26)
         out = []
         for index, name in enumerate(names):
             design, ink, contrast = colours(index)
@@ -742,10 +988,7 @@ class Screen:
             row = 4 + index * 4
             out += [17, ink, 31, 32, row] + [ord(ch) for ch in "%-7s" % name[:7]]   # the host puts an x in the 8th
             out += [31, 32, row + 1, code, code + 1, 31, 32, row + 2, code + 2, code + 3]
-        out += [17, WALL_COLOUR]
-        for row, words in enumerate(name_lines(arena.name, 8)[:2] if named else []):
-            out += [31, 32 + (8 - len(words)) // 2, 27 + row] + [ord(ch) for ch in words]
-        beeb.vdu(*out)
+        self.vdu(bytes(out))
 
     def draw_logo(self, palette):
         """The logo at the top of the panel: logo_pieces(), each in its role's colour, the floor showing through; or
@@ -754,15 +997,15 @@ class Screen:
             out = [17, WALL_COLOUR]
             for row, words in ((1, " CLASS"), (2, "WARFARE")):
                 out += [31, 32, row] + [ord(ch) for ch in words]
-            beeb.vdu(*out)
+            self.vdu(bytes(out))
             return
         inks = logo_inks(palette)
-        beeb.vdu(5)
+        self.vdu(5)
         for role, piece in self.logo:
             if inks[role] is not None:
                 piece[2] = inks[role]
-                beeb.vdu(piece)
-        beeb.vdu(4, *CURSOR_OFF)        # VDU 4 turns the text cursor back on
+                self.vdu(piece)
+        self.vdu(4, *CURSOR_OFF)        # VDU 4 turns the text cursor back on
 
     def choose(self, names, chosen, arenas, arena, message=None):
         """Robots chosen from NAMES with the keys, as indexes in the order taken, CHOSEN to start with, and an arena
@@ -770,53 +1013,80 @@ class Screen:
         with them: (chosen, arena, None for a round, "league" or "tournament"); or None for ESCAPE. MESSAGE, if any,
         is shown at the top. A round takes MAX_ROBOTS at most; a league or a tournament, any number."""
         chosen = list(chosen)
+        # Under the title, two frames, the robots' and the arena's; a message; and a frame of the keys. The side shows
+        # the robots taken, as in the round
         top_row, shown = 4, 18
         state = {"cursor": 0, "first": 0, "arena": arena}
-        self.clear(0, 0, 31, 31)
-        self.text(1, 1, WALL_COLOUR, "Choose the robots")
-        self.text(31 - len(VERSION), 1, TEXT_COLOUR, VERSION)
-        self.text(1, 25, TEXT_COLOUR, "UP, DOWN   choose")
-        self.text(1, 26, TEXT_COLOUR, "SPACE      take or leave out")
-        self.text(1, 27, TEXT_COLOUR, "LEFT,RIGHT the arena")
-        self.text(1, 28, TEXT_COLOUR, "RETURN     fight a round")
-        self.text(1, 29, TEXT_COLOUR, "L, T       a league, tournament")
-        self.text(1, 30, TEXT_COLOUR, "ESCAPE     back to Panos")
-
-        def sound_line():
-            self.text(1, 31, TEXT_COLOUR, "Q          sound %s" % ("on" if self.sound else "off"), 30)
+        drawing = self.batch()
+        drawing.__enter__()
+        self.page("Choose the robots", VERSION)
+        self.frame(0, 3, 12, 22, "Robots")
+        self.frame(13, 3, 31, 22, "Arena")
+        self.keys([(UP + DOWN, "a robot"), ("SPACE", "take it"), (LEFT + RIGHT, "the arena"), ("RETURN", "fight"),
+                   ("L", "a league"), ("T", "tournament"), ("Q", "sound"), ("ESCAPE", "to Panos")])
 
         def current():
             return arenas[state["arena"]]
 
         def side():
-            if isinstance(current(), Arena):
-                self.draw_side([names[i] for i in chosen[:MAX_ROBOTS]], current())
+            """The side, all of it the first time; after, the logo again only if its inks are new in this palette"""
+            here = current()
+            if not isinstance(here, Arena):
+                return
+            inks = logo_inks(here.palette)
+            if state.get("inks") is None:
+                self.draw_side([names[i] for i in chosen[:MAX_ROBOTS]], here, named=False)
+            elif inks != state["inks"]:
+                self.clear(32, 0, 39, 3)
+                self.draw_logo(here.palette)
+            state["inks"] = inks
+
+        def robots_side():
+            if state.get("inks") is None:
+                side()
+            else:
+                self.draw_names([names[i] for i in chosen[:MAX_ROBOTS]])
+
+        def taken_line():
+            self.footing(0, 22, 12, "%d taken" % len(chosen) if chosen else "none taken")
 
         def show_arena():
             here = current()
+            self.block(0, 464, 352, 512, 512)                           # the map's place, cleared
+            self.text(14, 4, RULE_COLOUR, LEFT)
+            self.text(30, 4, RULE_COLOUR, RIGHT)
             if isinstance(here, Arena):
                 self.palette(here.palette)
-                self.text(1, 23, WALL_COLOUR, "Arena:  < %s >" % here.name[:18], 30)
+                name = here.name[:15]
+                self.text(15, 4, WALL_COLOUR, " " * ((15 - len(name)) // 2) + name, 15)
+                self.vdu(cwengine.thumbnail_vdu(here.walls, 464, 864, 16, WALL_COLOUR, RULE_COLOUR))
+                for x, y in here.starts:                                 # each start, a dot
+                    self.block(TEXT_COLOUR, 464 + x * 2 - 4, 864 - y * 2 - 4, 8, 8)
+                self.footing(13, 22, 31, "%d starts" % len(here.starts))
                 say("")
             else:
-                self.text(1, 23, WALL_COLOUR, "Arena:  < ? >", 30)
+                self.text(15, 4, WALL_COLOUR, "       ?", 15)
+                self.footing(13, 22, 31, "")
                 say(here)
             side()
 
         def say(words):
-            self.text(1, 2, 1, words[:30], 30)
+            words = words[:32]
+            self.text(0, 23, TEXT_COLOUR, " " * ((32 - len(words)) // 2) + words, 32)
 
         def line(i):
             first = state["first"]
             if not first <= i < first + shown:
                 return
             taken = i in chosen
-            ink = colours(chosen.index(i))[1] if taken else WALL_COLOUR
+            order = chosen.index(i) if taken else None
+            ink = colours(order)[1] if taken else WALL_COLOUR
+            mark = (str(order + 1) if order < 9 else "+") if taken else " "
             if i == state["cursor"]:
-                beeb.vdu(17, 128 + ink)
+                self.vdu(17, 128 + ink)
                 ink = 0
-            self.text(1, top_row + i - first, ink, ("* " if taken else "  ") + names[i][:28], 30)
-            beeb.vdu(17, 128)
+            self.text(1, top_row + i - first, ink, mark + " " + names[i][:9], 11)
+            self.vdu(17, 128)
 
         def lines():
             for row in range(shown):
@@ -824,63 +1094,66 @@ class Screen:
                 if i < len(names):
                     line(i)
                 else:
-                    self.text(1, top_row + row, 0, "", 30)
+                    self.text(1, top_row + row, 0, "", 11)
+            taken_line()
 
         lines()
         show_arena()
-        sound_line()
         say(message or "")
+        drawing.__exit__()
         while True:
             key = self.key()
-            cursor = state["cursor"]
-            if key == KEY_ESCAPE:
-                return None
-            if key == KEY_RETURN:
-                if not isinstance(current(), Arena):
-                    say("Choose an arena that works")
-                elif len(chosen) > len(current().starts):
-                    say("Room for %d here: L or T for more" % len(current().starts))
-                elif chosen:
-                    return chosen, state["arena"], None
-                else:
-                    say("Take a robot first, with SPACE")
-            elif key in KEYS_LEAGUE + KEYS_TOURNAMENT:
-                if len(chosen) < 2:
-                    say("Take two robots or more")
-                else:
-                    return chosen, state["arena"], "league" if key in KEYS_LEAGUE else "tournament"
-            elif key in KEYS_SOUND:
-                self.toggle_sound()
-                sound_line()
-            elif key in (KEY_LEFT, KEY_RIGHT):
-                state["arena"] = (state["arena"] + (1 if key == KEY_RIGHT else -1)) % len(arenas)
-                show_arena()
-            elif key in (KEY_UP, KEY_DOWN) and names:
-                state["cursor"] = new = max(0, min(len(names) - 1, cursor + (1 if key == KEY_DOWN else -1)))
-                if new < state["first"]:
-                    state["first"] = new
-                    lines()
-                elif new >= state["first"] + shown:
-                    state["first"] = new - shown + 1
-                    lines()
-                else:
-                    line(cursor)
-                    line(new)
-            elif key == KEY_SPACE and names:
-                if cursor in chosen:
-                    chosen.remove(cursor)
-                    lines()             # those taken after it change colour
-                else:
-                    chosen.append(cursor)
-                    line(cursor)
-                    if len(chosen) > MAX_ROBOTS:
-                        say("More than %d: L or T to play" % MAX_ROBOTS)
-                        continue
-                say("")
-                side()
+            with self.batch():
+                cursor = state["cursor"]
+                if key == KEY_ESCAPE:
+                    return None
+                if key == KEY_RETURN:
+                    if not isinstance(current(), Arena):
+                        say("Choose an arena that works")
+                    elif len(chosen) > len(current().starts):
+                        say("Room for %d here: L or T for more" % len(current().starts))
+                    elif chosen:
+                        return chosen, state["arena"], None
+                    else:
+                        say("Take a robot first, with SPACE")
+                elif key in KEYS_LEAGUE + KEYS_TOURNAMENT:
+                    if len(chosen) < 2:
+                        say("Take two robots or more")
+                    else:
+                        return chosen, state["arena"], "league" if key in KEYS_LEAGUE else "tournament"
+                elif key in KEYS_SOUND:
+                    self.toggle_sound()
+                elif key in (KEY_LEFT, KEY_RIGHT):
+                    state["arena"] = (state["arena"] + (1 if key == KEY_RIGHT else -1)) % len(arenas)
+                    show_arena()
+                elif key in (KEY_UP, KEY_DOWN) and names:
+                    state["cursor"] = new = max(0, min(len(names) - 1, cursor + (1 if key == KEY_DOWN else -1)))
+                    if new < state["first"]:
+                        state["first"] = new
+                        lines()
+                    elif new >= state["first"] + shown:
+                        state["first"] = new - shown + 1
+                        lines()
+                    else:
+                        line(cursor)
+                        line(new)
+                elif key == KEY_SPACE and names:
+                    if cursor in chosen:
+                        chosen.remove(cursor)
+                        lines()             # those taken after it change colour
+                    else:
+                        chosen.append(cursor)
+                        line(cursor)
+                        taken_line()
+                        if len(chosen) > MAX_ROBOTS:
+                            say("More than %d: L or T to play" % MAX_ROBOTS)
+                            continue
+                    say("")
+                    robots_side()
 
     def start(self, game, seconds):
         self.game = game
+        self.places, self.sound_at = {}, None       # the round's screen has no keys frame
         self.clear(0, 0, 31, 31)
         self.palette(game.arena.palette)
         self.draw_arena(game.arena)
@@ -889,7 +1162,6 @@ class Screen:
             sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         self.music = self.load_music(game.arena)
-        gc.collect()                    # now, while the arena is drawn, rather than in the round: it takes seconds
         sprites.start()
         if self.music and self.sound:
             sprites.music_play(True)
@@ -916,7 +1188,7 @@ class Screen:
         self.status = sprites.status()
         sprites.stop()                  # and the music
         self.music = False
-        gc.collect()                    # now the tanks are still: the round's garbage, before the results
+        collect_garbage()               # the round's, now that it is over
 
     def load_music(self, arena):
         """Whether the arena has music, and the host can play it: put in a sideways RAM bank, a piece at a time, as
@@ -941,44 +1213,46 @@ class Screen:
         self.music_loaded = arena.filename
         return True
 
-    def results(self, ranked, again, wait=None, countdown=None, heading=None):
+    def results(self, ranked, keys, wait=None, countdown=None, heading=None, note=None):
         """The results in the arena, each robot in its colour, until SPACE, RETURN or ESCAPE, which is given, or
-        for WAIT centiseconds at most, then SPACE; AGAIN is lines that say what they do, COUNTDOWN, if any, (the
-        index of one of them, its words before the seconds left); HEADING, if any, is the first line"""
+        for WAIT centiseconds at most, then SPACE. KEYS are the keys frame's (key, what it does); COUNTDOWN, if
+        any, SPACE's words before the seconds left; HEADING, if any, the title; NOTE, if any, a line under the
+        results"""
         game = self.game
-        beeb.vdu(*CURSOR_OFF)
-        self.clear(0, 0, 31, 31)
-        self.text(1, 1, WALL_COLOUR, "Stopped" if game.stopped else heading or "Round over")
-        self.text(1, 2, TEXT_COLOUR, ("%s, %d ticks" % (game.arena_name, game.tick))[:31])
-        # 31 columns, a cell clear of the panel, each heading over the right of its figures
-        self.text(0, 4, TEXT_COLOUR, "%-8s%5s%5s%6s%7s" % ("", "score", "hits", "kills", "health"))
-        row = 5
-        for body in ranked:
-            ink = colours(body.index)[1]
-            self.text(0, row, ink, "%-8s%5d%5d%6d%7s" % (body.name[:8], body.points, body.hits, body.kills,
-                                                         body.health if body.alive else "out"))
-            row += 1
-            if body.broken:
-                self.text(3, row, ink, body.broken[:28])
+        with self.batch():
+            self.vdu(*CURSOR_OFF)
+            self.page("Stopped" if game.stopped else heading or "Round over")
+            self.frame(0, 3, 31, 22, "Results", "%s, %d ticks" % (game.arena_name[:16], game.tick))
+            # 30 columns inside the frame, each heading over the right of its figures
+            self.text(1, 4, TEXT_COLOUR, "%-7s%5s%5s%6s%7s" % ("", "score", "hits", "kills", "health"))
+            row = 5
+            for body in ranked:
+                ink = colours(body.index)[1]
+                self.text(1, row, ink, "%-7s%5d%5d%6d%7s" % (body.name[:7], body.points, body.hits, body.kills,
+                                                             body.health if body.alive else "out"))
                 row += 1
-        best = winner(ranked)
-        if best:
-            self.text(1, row + 1, colours(best.index)[1], "%s wins" % best.name)
-        elif len(ranked) > 1:
-            self.text(1, row + 1, TEXT_COLOUR, "A draw")
-        raids = game.operations
-        if raids:
-            self.text(1, row + 3, WALL_COLOUR, "The Ministry of Engagement")
-            self.text(1, row + 4, WALL_COLOUR, "bombed %d zone%s" % (raids, "" if raids == 1 else "s"))
-        for i, words in enumerate(again):
-            self.text(1, 29 + i, TEXT_COLOUR, words)
+                if body.broken:
+                    self.text(3, row, ink, body.broken[:28])
+                    row += 1
+            best = winner(ranked)
+            if best:
+                self.text(2, row + 1, colours(best.index)[1], "%s wins" % best.name)
+            elif len(ranked) > 1:
+                self.text(2, row + 1, TEXT_COLOUR, "A draw")
+            raids = game.operations
+            if raids:
+                self.text(2, row + 3, WALL_COLOUR, "The Ministry of Engagement")
+                self.text(2, row + 4, WALL_COLOUR, "bombed %d zone%s" % (raids, "" if raids == 1 else "s"))
+            if note:
+                self.message(note)
+            self.keys(keys)
         beeb.osbyte(15, 1)              # no key typed in the round
-        return self.wait(wait, countdown and (29 + countdown[0], countdown[1])) or KEY_SPACE
+        return self.wait(wait, countdown) or KEY_SPACE
 
     def wait(self, cs=None, countdown=None):
         """SPACE, RETURN or ESCAPE when typed, Q turning the sound off or on meanwhile; or None after CS
-        centiseconds, if CS. COUNTDOWN, if any, is (row, words): a line that says so, the words and the seconds
-        left, kept up to date."""
+        centiseconds, if CS. COUNTDOWN, if any, is SPACE's words in the keys frame, followed by the seconds left,
+        kept up to date."""
         start = centiseconds()
         shown = None
         while True:
@@ -987,11 +1261,12 @@ class Screen:
                 left = cs - since(start)
                 if left <= 0:
                     return None
-                if countdown:
+                if countdown and "SPACE" in self.places:
                     seconds = (left + 99) // 100
                     if seconds != shown:
                         shown = seconds
-                        self.text(1, countdown[0], TEXT_COLOUR, "%s %d" % (countdown[1], seconds), 30)
+                        column, row, width = self.places["SPACE"]
+                        self.text(column, row, TEXT_COLOUR, ("%s %d" % (countdown, seconds))[:width], width)
                     left -= (seconds - 1) * 100         # until the next second
             key = beeb.inkey(min(left, 30000))
             if key in KEYS_SOUND:
@@ -1004,36 +1279,31 @@ class Screen:
         chosen], changed with the keys; DESCRIBE gives lines that say what they make. True for RETURN, which
         starts it; False for ESCAPE."""
         state = {"cursor": 0}
-        top_row = 4
-        self.clear(0, 0, 31, 31)
-        self.text(1, 1, WALL_COLOUR, title)
-        self.text(1, 26, TEXT_COLOUR, "UP, DOWN   choose")
-        self.text(1, 27, TEXT_COLOUR, "LEFT,RIGHT change")
-        self.text(1, 28, TEXT_COLOUR, "RETURN     start")
-        self.text(1, 29, TEXT_COLOUR, "ESCAPE     back")
-
-        def sound_line():
-            self.text(1, 31, TEXT_COLOUR, "Q          sound %s" % ("on" if self.sound else "off"), 30)
+        top_row = 5
+        summary_row = top_row + 2 * len(options) + 1
 
         def line(i):
             label, words, chosen = options[i]
             ink = WALL_COLOUR
             if i == state["cursor"]:
-                beeb.vdu(17, 128 + ink)
+                self.vdu(17, 128 + ink)
                 ink = 0
-            self.text(1, top_row + 2 * i, ink, ("%-13s< %s >" % (label, words[chosen]))[:30], 30)
-            beeb.vdu(17, 128)
+            self.text(1, top_row + 2 * i, ink, "%-13s%s %-12s %s" % (label[:13], LEFT, words[chosen][:12], RIGHT), 30)
+            self.vdu(17, 128)
 
         def summary():
             lines = describe()
-            for row in range(5):
-                self.text(1, top_row + 2 * len(options) + 1 + row, TEXT_COLOUR,
-                          lines[row][:30] if row < len(lines) else "", 30)
+            for row in range(21 - summary_row):
+                self.text(2, summary_row + row, TEXT_COLOUR, lines[row][:28] if row < len(lines) else "", 28)
 
-        for i in range(len(options)):
-            line(i)
-        summary()
-        sound_line()
+        with self.batch():
+            self.page(title)
+            self.frame(0, 3, 31, 22, "Settings")
+            for i in range(len(options)):
+                line(i)
+            summary()
+            self.keys([(UP + DOWN, "choose"), ("RETURN", "start"), (LEFT + RIGHT, "change"), ("ESCAPE", "back"),
+                       ("Q", "sound")])
         while True:
             key = self.key()
             cursor = state["cursor"]
@@ -1041,29 +1311,29 @@ class Screen:
                 return False
             if key == KEY_RETURN:
                 return True
-            if key in KEYS_SOUND:
-                self.toggle_sound()
-                sound_line()
-            elif key in (KEY_UP, KEY_DOWN):
-                state["cursor"] = new = max(0, min(len(options) - 1, cursor + (1 if key == KEY_DOWN else -1)))
-                line(cursor)
-                line(new)
-            elif key in (KEY_LEFT, KEY_RIGHT):
-                option = options[cursor]
-                option[2] = (option[2] + (1 if key == KEY_RIGHT else -1)) % len(option[1])
-                line(cursor)
-                summary()
+            with self.batch():
+                if key in KEYS_SOUND:
+                    self.toggle_sound()
+                elif key in (KEY_UP, KEY_DOWN):
+                    state["cursor"] = new = max(0, min(len(options) - 1, cursor + (1 if key == KEY_DOWN else -1)))
+                    line(cursor)
+                    line(new)
+                elif key in (KEY_LEFT, KEY_RIGHT):
+                    option = options[cursor]
+                    option[2] = (option[2] + (1 if key == KEY_RIGHT else -1)) % len(option[1])
+                    line(cursor)
+                    summary()
 
-    def draw_competition(self, competition, row):
-        """A league's table, or a tournament's stage, from ROW down to row 24 at most"""
+    def draw_competition(self, competition, row, last):
+        """A league's table, or a tournament's stage, inside the main frame, from ROW down to row LAST at most"""
         if isinstance(competition, League):
-            self.text(0, row, TEXT_COLOUR, "%-8s%4s%4s%4s%5s%6s" % ("", "P", "W", "K", "pts", "score"))
-            for i, e in enumerate(competition.table()[:24 - row]):
-                self.text(0, row + 1 + i, WALL_COLOUR if i == 0 and e.played else TEXT_COLOUR,
-                          "%-8s%4d%4d%4d%5d%6d" % (e.name[:8], e.played, e.wins, e.kills, e.beaten, e.score))
+            self.text(1, row, TEXT_COLOUR, "%-8s%4s%4s%4s%4s%6s" % ("", "P", "W", "K", "pts", "score"))
+            for i, e in enumerate(competition.table()[:last - row]):
+                self.text(1, row + 1 + i, WALL_COLOUR if i == 0 and e.played else TEXT_COLOUR,
+                          "%-8s%4d%4d%4d%4d%6d" % (e.name[:8], e.played, e.wins, e.kills, e.beaten, e.score))
             return
         playing = competition.fixture()
-        for i, (heat, through) in enumerate(competition.heats[:25 - row]):
+        for i, (heat, through) in enumerate(competition.heats[:last + 1 - row]):
             if through is not None and len(heat) == 1:
                 words, ink = "%s, a bye" % through.name, TEXT_COLOUR
             elif through is not None:
@@ -1071,64 +1341,64 @@ class Screen:
                 ink = TEXT_COLOUR
             else:
                 words, ink = " v ".join(e.name for e in heat), WALL_COLOUR
-            self.text(0, row + i, ink, (">" if heat is playing else " ") + words[:30])
+            self.text(1, row + i, ink, (RIGHT if heat is playing else " ") + words[:29])
 
     def standings(self, competition, arena, fixture, wait):
         """The table or the stage, and the next round, for WAIT centiseconds or until a key: as wait(). The panel
         shows the next round too: its arena's colours and name, and its robots, not the last round's."""
-        self.clear(0, 0, 31, 31)
-        self.palette(arena.palette)
-        self.draw_side([e.name for e in fixture], arena)
-        self.heading(competition)
-        self.text(1, 2, TEXT_COLOUR, competition.progress())
-        self.draw_competition(competition, 4)
-        self.text(1, 25, WALL_COLOUR, ("Next, in %s:" % arena.name)[:30])
-        for i, words in enumerate(name_lines(", ".join(e.name for e in fixture), 30)[:2]):
-            self.text(1, 26 + i, TEXT_COLOUR, words)
-        self.text(1, 30, TEXT_COLOUR, "ESCAPE     stop")
+        with self.batch():
+            self.palette(arena.palette)
+            self.page(self.title_of(competition))
+            self.frame(0, 3, 31, 20, "Table" if isinstance(competition, League) else "Draw",
+                       competition.progress()[:26])
+            self.draw_competition(competition, 4, 19)
+            self.text(1, 21, WALL_COLOUR, ("Next, in %s:" % arena.name)[:30])
+            for i, words in enumerate(name_lines(", ".join(e.name for e in fixture), 30)[:2]):
+                self.text(1, 22 + i, TEXT_COLOUR, words)
+            self.keys([("SPACE", "next round"), ("ESCAPE", "stop"), ("Q", "sound")])
+            self.draw_side([e.name for e in fixture], arena)
         beeb.osbyte(15, 1)
-        return self.wait(wait, (29, "SPACE      next round in"))
+        return self.wait(wait, "next round in")
 
-    def heading(self, competition):
-        """The first line: League, season 2; or Tournament 2: the final"""
+    @staticmethod
+    def title_of(competition):
+        """League, season 2; or Tournament 2: the final"""
         if isinstance(competition, League):
-            words = "League, season %d" % competition.season
-        else:
-            words = "Tournament %d: %s" % (competition.season, competition.stage())
-        self.text(1, 1, WALL_COLOUR, words[:30])
+            return "League, season %d" % competition.season
+        return "Tournament %d: %s" % (competition.season, competition.stage())
 
     def final(self, competition, champion, titles, again, wait, arena):
         """The end of a league or a tournament, its champion, and the titles each robot has won in this game. The
         panel shows the logo and the champion alone, in the colours of the ARENA it last played in, not the last
         round's robots."""
-        self.clear(0, 0, 31, 31)
-        self.draw_side([champion.name] if champion else [], arena, named=False)
-        self.heading(competition)
-        if isinstance(competition, League):
-            self.text(1, 2, TEXT_COLOUR, "The final table")
-            self.draw_competition(competition, 4)
-        else:
-            self.text(1, 4, WALL_COLOUR, "Winner")
-            self.text(3, 5, TEXT_COLOUR, champion.name)
-            self.text(1, 7, WALL_COLOUR, "The final")
-            heat, through = competition.heats[0]
-            self.text(3, 8, TEXT_COLOUR, ("%s beat %s" % (through.name, ", ".join(
-                e.name for e in heat if e is not through)))[:28])
-        what = competition.title.lower()
-        self.text(1, 25, WALL_COLOUR, ("%s wins the %s" % (champion.name, what) if champion else
-                                       "The %s is shared" % what)[:30])
-        if titles:
-            names = sorted(titles, key=lambda name: (-titles[name], name))
-            words = "Titles: " + ", ".join("%s %d" % (name, titles[name]) for name in names)
-            for i, line in enumerate(name_lines(words, 30)[:2]):
-                self.text(1, 26 + i, TEXT_COLOUR, line)
-        self.text(1, 30, TEXT_COLOUR, "ESCAPE     stop")
+        league = isinstance(competition, League)
+        with self.batch():
+            self.page(self.title_of(competition))
+            self.frame(0, 3, 31, 20, "The final table" if league else "The final")
+            if league:
+                self.draw_competition(competition, 4, 19)
+            else:
+                self.text(2, 5, WALL_COLOUR, "Winner")
+                self.text(4, 6, TEXT_COLOUR, champion.name)
+                self.text(2, 8, WALL_COLOUR, "The final")
+                heat, through = competition.heats[0]
+                self.text(4, 9, TEXT_COLOUR, ("%s beat %s" % (through.name, ", ".join(
+                    e.name for e in heat if e is not through)))[:27])
+            what = competition.title.lower()
+            self.text(1, 21, WALL_COLOUR, ("%s wins the %s" % (champion.name, what) if champion else
+                                           "The %s is shared" % what)[:30])
+            if titles:
+                names = sorted(titles, key=lambda name: (-titles[name], name))
+                words = "Titles: " + ", ".join("%s %d" % (name, titles[name]) for name in names)
+                for i, line in enumerate(name_lines(words, 30)[:2]):
+                    self.text(1, 22 + i, TEXT_COLOUR, line)
+            self.keys([("SPACE", "next season" if league else "next tournament") if again else ("SPACE", "back"),
+                       ("ESCAPE", "stop"), ("Q", "sound")])
+            self.draw_side([champion.name] if champion else [], arena, named=False)
         beeb.osbyte(15, 1)
         if not again:
-            self.text(1, 29, TEXT_COLOUR, "SPACE      back")
             return self.wait()
-        return self.wait(wait, (29, "SPACE      %s in" % ("next season" if isinstance(competition, League) else
-                                                         "next tournament")))
+        return self.wait(wait, "next season in" if league else "next tournament in")
 
     def draw_arena(self, arena):
         # Its picture, put straight into the screen by the host while the sprites are stopped; or, if it has none,
@@ -1146,7 +1416,7 @@ class Screen:
                 more = True
             picture.close()
         else:
-            beeb.vdu(cwengine.arena_vdu(224, WALL_COLOUR))
+            self.vdu(cwengine.arena_vdu(224, WALL_COLOUR))
 
 
 def robot_files(dirname):
@@ -1289,18 +1559,18 @@ def compete(make, arenas, seed, ticks, timing, seconds, ministry, screen, again)
             ranked = game.play(ticks, timing, seconds)
             rounds += 1
             if game.stopped:
-                screen.results(ranked, ["Stopped: the %s ends" % competition.title.lower(), "SPACE      back"])
+                screen.results(ranked, [("SPACE", "back")], note="Stopped: the %s ends" % competition.title.lower())
                 return
             words = competition.record(fixture, game, ranked)
             if screen:
-                lines = ([words] if words else []) + ["", "ESCAPE     stop"]
                 league = isinstance(competition, League)
                 if competition.done():
                     what = "final table" if league else "winner"
                 else:
                     what = "table" if league else "draw"
-                countdown = (len(lines) - 2, "SPACE      the %s in" % what)
-                if screen.results(ranked, lines, WAIT_RESULTS, countdown, progress + " over") == KEY_ESCAPE:
+                keys = [("SPACE", "the " + what), ("ESCAPE", "stop"), ("Q", "sound")]
+                if screen.results(ranked, keys, WAIT_RESULTS, "the %s in" % what, progress + " over",
+                                  words) == KEY_ESCAPE:
                     return
             else:
                 print("%s, %s, %s: %s%s" % (competition.title, stage, arena.name, ", ".join(
@@ -1400,13 +1670,15 @@ def main(argv):
     # The arenas, each an Arena, or why it can't be read; the one named first
     arenas_dirname = beside_game(game_filename, "arenas")
     arenas = []
-    for filename in arena_files(arenas_dirname):
+    Cover.find()
+    arena_filenames = arena_files(arenas_dirname)
+    for filename in arena_filenames:
+        Cover.say("Reading the arenas: %d of %d" % (len(arenas) + 1, len(arena_filenames)))
         try:
             arenas.append(Arena(filename))
+            collect_garbage()
         except ValueError as e:
             arenas.append(str(e))
-        gc.collect()            # each arena's garbage gone now, so the arenas lie together low in the heap,
-                                # not spread through it, splitting its free space for good
     names_of_arenas = [arena.name.lower() if isinstance(arena, Arena) else "" for arena in arenas]
     files_of_arenas = [robot_name(filename) for filename in arena_files(arenas_dirname)]
     if arena_name in files_of_arenas:
@@ -1429,7 +1701,7 @@ def main(argv):
         for filename in files:
             if filename not in loaded:
                 loaded[filename] = load(filename)
-                gc.collect()    # the compiler's garbage gone now: as the arenas'
+                collect_garbage()
             classes += loaded[filename]
         if most and len(classes) > most:
             raise ValueError("at most %d robots" % most)
@@ -1505,7 +1777,7 @@ def main(argv):
                 if kind is not None:
                     try:
                         if any(filename not in loaded for filename in files):
-                            screen.text(1, 2, TEXT_COLOUR, "Reading the robots...", 30)
+                            screen.text(1, 1, WALL_COLOUR, "Reading the robots...", 23)
                         classes = classes_of(files, None)
                     except Exception as e:
                         message = "%s: %s" % (type(e).__name__, e)
@@ -1518,7 +1790,7 @@ def main(argv):
                             round_seconds, ministry, screen, again)
                     continue
                 if any(filename not in loaded for filename in files):
-                    screen.text(1, 2, TEXT_COLOUR, "Reading the robots...", 30)   # MicroPython compiles each
+                    screen.text(1, 1, WALL_COLOUR, "Reading the robots...", 23)   # MicroPython compiles each
                 try:
                     classes = classes_of(files)
                 except Exception as e:
@@ -1529,8 +1801,8 @@ def main(argv):
                 game = Game(classes, arenas[arena], seed + rounds, screen, ministry)
                 ranked = game.play(ticks, timing, seconds)
                 rounds += 1
-                again = ["SPACE      choose again"] if choosing else \
-                    ["SPACE      fight again", "ESCAPE     back to Panos"]
+                again = [("SPACE", "choose again"), ("Q", "sound")] if choosing else \
+                    [("SPACE", "fight again"), ("ESCAPE", "back to Panos"), ("Q", "sound")]
                 key = screen.results(ranked, again)
                 if key == KEY_ESCAPE and not choosing:
                     break

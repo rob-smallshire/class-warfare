@@ -24,6 +24,7 @@
 #define CALL_PICTURE (CODE + 36)
 #define CALL_SOUND (CODE + 39)
 #define CALL_TEXT (CODE + 42)
+#define CALL_VDU (CODE + 50)
 #define TABLES 45           /* where in the code the line tables' addresses are */
 #define FIRE_ENTRIES 15
 
@@ -440,6 +441,23 @@ int bs_text(int column, int row, int colour, const char *words, int length) {
         block[4 + i] = words[i];
     }
     return bh_call_bank(BH_BANK_PRIVATE, CALL_TEXT, block, 4 + length, 0);
+}
+
+int bs_vdu(const unsigned char *codes, unsigned length) {
+    unsigned char block[BH_CALL_MAX];
+    while (length > 0) {
+        unsigned n = length < BH_CALL_MAX - 1 ? length : BH_CALL_MAX - 1;
+        int status;
+        block[0] = n;
+        memcpy(block + 1, codes, n);
+        status = bh_call_bank(BH_BANK_PRIVATE, CALL_VDU, block, n + 1, 0);
+        if (status) {
+            return status;
+        }
+        codes += n;
+        length -= n;
+    }
+    return 0;
 }
 
 int bs_picture(const unsigned char *operations, unsigned length) {

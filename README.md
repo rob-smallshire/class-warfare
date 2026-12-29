@@ -256,3 +256,7 @@ time, so a robot that thinks twice as long gets half as many turns.
 - [docs/arenas.md](docs/arenas.md): the arenas, how to make one, and their music.
 - [docs/development.md](docs/development.md): how the game is built, tested and put on a disc.
 - [docs/sprites.md](docs/sprites.md): how the BBC Micro draws the tanks.
+
+## Credits
+
+ZX Eurostile Wider font by DamienG, https://damieng.com/zx-origins

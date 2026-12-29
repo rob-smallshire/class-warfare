@@ -163,6 +163,10 @@ int bs_sound(int sound);
 #define BS_TEXT_MAX 8
 int bs_text(int column, int row, int colour, const char *words, int length);
 
+/* VDU CODES, LENGTH of them, through the host's own OSWRCH: several times faster than the second processor's, as
+ * fewer and larger transfers cross the Tube. 0, or a BH_E... code. */
+int bs_vdu(const unsigned char *codes, unsigned length);
+
 /* Music for the Music 5000, a sideways RAM feature: a bank's image (tools/make-music.py: the player and a piece,
  * from &8000) written to the highest sideways RAM bank that holds no ROM, and ticked at each vertical sync, before
  * the tanks are drawn, while bs_start has the host drawing them. bs_music_bank says which bank, or BS_ENOBANK if

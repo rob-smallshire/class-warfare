@@ -19,3 +19,8 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+The game's font, the bytes of FONT in classwar.py, is not under this licence: it
+is ZX Eurostile Wider, by DamienG, of his ZX Origins collection
+(https://damieng.com/zx-origins), Copyright (c) 1988-2023 Damien Guard, used in
+this game as its licence allows. It may not be redistributed as a font.

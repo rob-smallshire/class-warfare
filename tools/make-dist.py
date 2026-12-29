@@ -51,9 +51,10 @@ DIRECTORY = "adfs::0.$.ClassWar"     # where the install-cmds put the game, unle
 ADL_FROM = "adfs::4.$.ClassWar"      # the ADFS floppy in drive 0, as Panos calls it
 DFS_SECTORS = 800 - 2                # an 80-track side, less its catalogue
 DFS_FILES = 31                       # a DFS side's catalogue
-INSTALL_SECTORS = 16                 # room kept on each DFS side for its install-cmd
+INSTALL_BYTES = 768                  # room kept on each DFS side for its install-cmd: its first lines, its last, and
+INSTALL_FILE_BYTES = 64              # the joining of micropy-rif's parts; and a line for each file it copies
 ADL_BYTES = 640 * 1024
-ADL_SPARE = 24 * 1024                # what an ADL's directories and map take, at most, for the game's tree
+ADL_INSTALL_BYTES = 4096             # room for an ADL's install-cmd, made after the rest is placed
 STAMP = "1986-12-20T12:00:00"        # Panos 1.40 shows no date for 2026
 # Daniel's fixed Panos: its disc 1 has the new PanosData, which is all its Upgrade puts on a hard disc
 FIXED_PANOS_URL = ("https://github.com/drdpj/panos-modula2-fixed/releases/download/v1.4f1/"
@@ -123,6 +124,25 @@ def licence(make_dist):
         "",
         micropython,
     ])
+
+
+def install_sectors(count):
+    """The sectors kept on a DFS side for its install-cmd, which copies COUNT files"""
+    return sectors(INSTALL_BYTES + INSTALL_FILE_BYTES * count)
+
+
+def adl_bytes(files):
+    """What FILES take on an ADL, an old-map ADFS floppy, in the game's tree (ClassWar, then each Panos name's
+    directories and type, _rif and so on): its free space map, 2 sectors; the root, ClassWar and the tree's
+    directories, 5 sectors each; and each file, in whole sectors"""
+    directories = set()
+    for panos_name, _, _ in files:
+        *parts, leaf = panos_name.split(".")
+        path = ""
+        for part in [*parts, "_" + leaf.rpartition("-")[2]]:
+            path += "." + part
+            directories.add(path)
+    return (2 + 5 * (2 + len(directories))) * 256 + sum(sectors(len(data)) * 256 for _, data, _ in files)
 
 
 def fixed_panos_data(download_dirpath):
@@ -296,32 +316,44 @@ def main():
     # The DFS floppies. Each set: (what, its files, the discs' names, the disc's titles, the last line of its install)
     def dfs_set(files, names, title, first_lines, finish, makes_directories=False):
         """FILES on as many DFS sides as they need, micropy-rif split among them: each side's files, as (the Panos
-        name, the data, the DFS name), the parts of micropy-rif as part1-rif, part2-rif..."""
+        name, the data, the DFS name), the parts of micropy-rif as part1-rif, part2-rif... The whole files go
+        first, then the parts fill the space they leave: so that DFS's 31 names a side don't leave space unused"""
         licence_sectors = sectors(len(licence_data))
         sides = [[]]
-        used = [INSTALL_SECTORS + 4 + licence_sectors]
-        parts = 0
-        for panos_name, data, dfs_name in files:
-            if dfs_name is None:
-                # micropy-rif, in parts that fill the sides
-                offset = 0
-                while offset < len(data):
-                    room = DFS_SECTORS - used[-1]
-                    if room < 8 or len(sides[-1]) + 3 >= DFS_FILES:
-                        sides.append([])
-                        used.append(INSTALL_SECTORS + 4 + licence_sectors)
-                        continue
-                    piece = data[offset:offset + room * 256]
-                    parts += 1
-                    sides[-1].append((f"part{parts}", piece, f"r.part{parts}"))
-                    used[-1] += sectors(len(piece))
-                    offset += len(piece)
-                continue
-            if used[-1] + sectors(len(data)) > DFS_SECTORS or len(sides[-1]) + 3 >= DFS_FILES:
+        used = [4 + licence_sectors]            # each side's catalogue, readme-txt and licence-txt, and its files
+
+        def full(side, data):
+            """Whether DATA would overfill SIDE, with its install-cmd, which grows with the files it copies"""
+            return used[side] + sectors(len(data)) + install_sectors(len(sides[side]) + 1) > DFS_SECTORS
+
+        whole = [entry for entry in files if entry[2] is not None]
+        parted = [data for _, data, dfs_name in files if dfs_name is None]
+        # The whole files first, leaving a name on each side for a part of micropy-rif, if there is one
+        most = DFS_FILES - 3 - (1 if parted else 0)
+        for panos_name, data, dfs_name in whole:
+            if full(-1, data) or len(sides[-1]) >= most:
                 sides.append([])
-                used.append(INSTALL_SECTORS + 4 + licence_sectors)
+                used.append(4 + licence_sectors)
             sides[-1].append((panos_name, data, f"d.{dfs_name}"))
             used[-1] += sectors(len(data))
+        # Then micropy-rif, in parts that fill what the sides have left, and more sides if need be
+        parts = 0
+        side = 0
+        for data in parted:
+            offset = 0
+            while offset < len(data):
+                if side == len(sides):
+                    sides.append([])
+                    used.append(4 + licence_sectors)
+                room = DFS_SECTORS - used[side] - install_sectors(len(sides[side]) + 1)
+                if room < 8 or len(sides[side]) + 3 >= DFS_FILES:
+                    side += 1
+                    continue
+                piece = data[offset:offset + room * 256]
+                parts += 1
+                sides[side].append((f"part{parts}", piece, f"r.part{parts}"))
+                used[side] += sectors(len(piece))
+                offset += len(piece)
         count = len(sides)
         for number, side in enumerate(sides, 1):
             name = names(number, count)
@@ -358,8 +390,8 @@ def main():
             else:
                 lines += finish
             install = text(lines, None)
-            if sectors(len(install)) > INSTALL_SECTORS:
-                sys.exit(f"make-dist: {name}'s install-cmd is too long")
+            if sectors(len(install)) > install_sectors(len(side)):
+                sys.exit(f"make-dist: {name}'s install-cmd is longer than install_sectors allows for")
 
             def add(inner, data):
                 filepath = work_dirpath / "dfs" / name / inner
@@ -455,9 +487,7 @@ def main():
         return text(lines + finish, None)
 
     common = [("readme-txt", readme_data, None), ("licence-txt", licence_data, None)]
-    game_bytes = sum(len(data) for _, data, _ in game + common) + 4096
-    music_bytes = sum(len(data) for _, data, _ in music)
-    adl_music = game_bytes + music_bytes + ADL_SPARE <= ADL_BYTES
+    adl_music = adl_bytes(game + common + music) + ADL_INSTALL_BYTES <= ADL_BYTES
     adl_game = game + common + (music if adl_music else [])
     adl_game.append(("install-cmd", adl_install(adl_game, f"Class Warfare {game_version}", play, True), None))
     tree(out_dirpath / f"{stem}.adl", adl_game, True)

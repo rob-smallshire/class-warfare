@@ -198,6 +198,7 @@ ORG &8000
     JMP text                \ +42
     EQUW line_lo, line_hi   \ +45
     EQUB SPRITES            \ +49
+    JMP vdu                 \ +50
 
 \ init: the timer, the tanks' colours, and forget.
 .init
@@ -2884,6 +2885,26 @@ hud_x = &84
 .text_done
     RTS
 .text_colours   EQUB &00, &0F, &F0, &FF     \ a logical colour in every pixel of a MODE 1 byte
+
+\ vdu: the block's +5 a count, and from +6 that many bytes, each through OSWRCH, the host's own VDU drivers: as
+\ VDU codes sent this way cross the Tube several times faster than through the second processor's OSWRCH. OSWRCH
+\ keeps A, X and Y.
+.vdu
+    PHP
+    CLI
+    LDY #5
+    LDA (block), Y
+    TAX
+    BEQ vdu_done
+.vdu_next
+    INY
+    LDA (block), Y
+    JSR &FFEE
+    DEX
+    BNE vdu_next
+.vdu_done
+    PLP
+    RTS
 
 \ hud_char: character A, 32 to 126, at text column hud_col of row Y, in hud_colour on black. X not kept.
 .hud_char

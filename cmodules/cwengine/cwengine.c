@@ -29,6 +29,8 @@
 //   cwengine.arena_vdu(first_code, colour) -> bytes   VDU codes that draw the walls in text columns and rows 0 to 31,
 //                                         in colour, each wall cell a character from first_code up, defined as
 //                                         it is first needed (see arena_vdu below)
+//   cwengine.thumbnail_vdu(walls, left, top, size, wall_colour, barrier_colour) -> bytes   VDU codes that draw
+//                                         an arena's map small, in MOS graphics (see thumbnail_vdu below)
 //   cwengine.show()                       after a step: the robots' and bullets' places to the host, as a tick,
 //                                         after at least MIN_FIELDS fields since the last; False once the time
 //                                         given to display is up
@@ -406,6 +408,79 @@ static mp_obj_t cw_arena_vdu(mp_obj_t first_in, mp_obj_t colour_in) {
     return mp_obj_new_bytes(out, n);
 }
 static MP_DEFINE_CONST_FUN_OBJ_2(cw_arena_vdu_obj, cw_arena_vdu);
+
+// A PLOT (VDU 25) of kind K at graphics (x, y), into out at n; n after it
+static int plot(unsigned char *out, int n, int k, int x, int y) {
+    out[n++] = 25;
+    out[n++] = k;
+    out[n++] = x & 255;
+    out[n++] = (x >> 8) & 255;
+    out[n++] = y & 255;
+    out[n++] = (y >> 8) & 255;
+    return n;
+}
+
+// VDU codes that draw a map of walls (as an Arena's: 32 rows of 32 bytes, 1 a wall, 2 a barrier), its top left at
+// graphics (left, top), each cell size graphics units square: the walls filled in wall_colour, the barriers in
+// barrier_colour, the open cells left as they are. Each colour's cells go as few rectangles as a greedy search finds,
+// each two filled triangles (PLOT 85), as the BBC Micro's own MOS has no rectangle fill. In C: in Python on the
+// 32016, going through the cells took seconds.
+static mp_obj_t cw_thumbnail_vdu(size_t n_args, const mp_obj_t *args) {
+    mp_buffer_info_t map;
+    mp_get_buffer_raise(args[0], &map, MP_BUFFER_READ);
+    if (map.len != COLS * ROWS) {
+        mp_raise_ValueError(MP_ERROR_TEXT("a map is 32 rows of 32 cells"));
+    }
+    const unsigned char *cells = map.buf;
+    int left = mp_obj_get_int(args[1]), top = mp_obj_get_int(args[2]), size = mp_obj_get_int(args[3]);
+    int colours[2] = { mp_obj_get_int(args[4]), mp_obj_get_int(args[5]) };
+    unsigned char used[ROWS][COLS];
+    memset(used, 0, sizeof used);
+    // Room for the most there could be, from the heap for the while: kept in the program, it would make it 24 KB
+    // larger on the discs
+    size_t room = COLS * ROWS * 24 + 16;
+    unsigned char *out = m_new(unsigned char, room);
+    int n = 0;
+    for (int kind = WALL; kind <= BARRIER; kind++) {
+        out[n++] = 18;
+        out[n++] = 0;
+        out[n++] = colours[kind - WALL];
+        for (int r = 0; r < ROWS; r++) {
+            for (int c = 0; c < COLS; c++) {
+                if (cells[r * COLS + c] != kind || used[r][c]) {
+                    continue;
+                }
+                int w = 1, h = 1;
+                while (c + w < COLS && cells[r * COLS + c + w] == kind && !used[r][c + w]) {
+                    w++;
+                }
+                for (;;) {
+                    int whole = r + h < ROWS;
+                    for (int k = 0; whole && k < w; k++) {
+                        whole = cells[(r + h) * COLS + c + k] == kind && !used[r + h][c + k];
+                    }
+                    if (!whole) {
+                        break;
+                    }
+                    h++;
+                }
+                for (int rr = r; rr < r + h; rr++) {
+                    memset(&used[rr][c], 1, w);
+                }
+                int x0 = left + c * size, x1 = left + (c + w) * size - 1;
+                int y0 = top - r * size - 1, y1 = top - (r + h) * size;
+                n = plot(out, n, 4, x0, y0);
+                n = plot(out, n, 4, x1, y0);
+                n = plot(out, n, 85, x0, y1);
+                n = plot(out, n, 85, x1, y1);
+            }
+        }
+    }
+    mp_obj_t codes = mp_obj_new_bytes(out, n);
+    m_del(unsigned char, out, room);
+    return codes;
+}
+static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_thumbnail_vdu_obj, 6, 6, cw_thumbnail_vdu);
 
 static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body_t *body;
@@ -1057,6 +1132,7 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_display), MP_ROM_PTR(&cw_display_obj) },
     { MP_ROM_QSTR(MP_QSTR_show), MP_ROM_PTR(&cw_show_obj) },
     { MP_ROM_QSTR(MP_QSTR_arena_vdu), MP_ROM_PTR(&cw_arena_vdu_obj) },
+    { MP_ROM_QSTR(MP_QSTR_thumbnail_vdu), MP_ROM_PTR(&cw_thumbnail_vdu_obj) },
     { MP_ROM_QSTR(MP_QSTR_COLS), MP_ROM_INT(COLS) },
     { MP_ROM_QSTR(MP_QSTR_ROWS), MP_ROM_INT(ROWS) },
     { MP_ROM_QSTR(MP_QSTR_CELL), MP_ROM_INT(CELL) },

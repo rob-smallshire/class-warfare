@@ -22,6 +22,7 @@
 //                                               pieces split anywhere, more True for each after the first
 //   sprites.text(column, row, colour, words)    words, up to 8 characters, in the panel at the right, columns 32 to 39,
 //                                               drawn by the host as it draws the scores
+//   sprites.vdu(codes)                          VDU codes, bytes, through the host's own OSWRCH: faster than beeb.vdu
 //   sprites.music(data, offset=0)               music for the Music 5000, a bank's image (tools/make-music.py), into
 //                                               a free sideways RAM bank, in pieces if need be, data at offset in it,
 //                                               the first (offset 0) stopping any playing: False if there is no bank
@@ -228,6 +229,14 @@ static mp_obj_t sprites_text(size_t n_args, const mp_obj_t *args) {
 }
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(sprites_text_obj, 4, 4, sprites_text);
 
+static mp_obj_t sprites_vdu(mp_obj_t codes_in) {
+    mp_buffer_info_t info;
+    mp_get_buffer_raise(codes_in, &info, MP_BUFFER_READ);
+    check(bs_vdu(info.buf, info.len));
+    return mp_const_none;
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(sprites_vdu_obj, sprites_vdu);
+
 static mp_obj_t sprites_picture(size_t n_args, const mp_obj_t *args) {
     mp_buffer_info_t info;
     mp_get_buffer_raise(args[0], &info, MP_BUFFER_READ);
@@ -287,6 +296,7 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_picture), MP_ROM_PTR(&sprites_picture_obj) },
     { MP_ROM_QSTR(MP_QSTR_sound), MP_ROM_PTR(&sprites_sound_obj) },
     { MP_ROM_QSTR(MP_QSTR_text), MP_ROM_PTR(&sprites_text_obj) },
+    { MP_ROM_QSTR(MP_QSTR_vdu), MP_ROM_PTR(&sprites_vdu_obj) },
     { MP_ROM_QSTR(MP_QSTR_music), MP_ROM_PTR(&sprites_music_obj) },
     { MP_ROM_QSTR(MP_QSTR_music_play), MP_ROM_PTR(&sprites_music_play_obj) },
     { MP_ROM_QSTR(MP_QSTR_HIDDEN), MP_ROM_INT(FLAG_HIDDEN) },
