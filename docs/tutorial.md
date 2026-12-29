@@ -24,10 +24,10 @@ class Lookout(Robot):
             self.fire()
 ```
 
-`think` is called at each of the robot's turns. Here it gives two orders. `self.turret_turn_rate = 8` turns the turret,
-which carries the gun and the radar, 8 256ths of a turn a tick, about 11 degrees, and it goes on turning so, tick
-after tick, until another order changes it. `self.targets` is the list of robots in the radar; if there is one, the
-robot fires.
+`think` is called at each of the robot's turns. Here it gives two orders. `self.turret_turn_rate = 8` turns the
+turret, which carries the gun and the radar, 8 256ths of a turn a tick, about 11 degrees, and it goes on turning so,
+tick after tick, until another order changes it. `self.targets` is a list of the robots the radar sees, empty when
+it sees none, so `if self.targets:` asks whether it sees anything; if it does, the robot fires.
 
 It fires at anything it can see anywhere in the radar's 45 degrees, so it misses a lot. It wins 3 rounds in 20.
 
@@ -45,9 +45,12 @@ class Lookout(Robot):
             self.turret_turn_rate = 8
 ```
 
-`self.targets[0]` is the nearest robot seen, as `(distance, bearing)`: the bearing is in 256ths of a turn from where
-the turret points, positive to the left. Turning the turret by the bearing should bring it round to the target, and
-the robot fires only when the target is within 2 of straight ahead.
+Each robot in `self.targets` is a tuple of two numbers, `(distance, bearing)`, and the nearest comes first: so
+`self.targets[0]` is the nearest, and `distance, bearing = self.targets[0]` takes it apart. `distance` is in pixels,
+and `bearing` is the way to it in 256ths of a turn from where the gun points, -16 to 16, positive to the left: 0 is
+dead ahead. With two robots in sight, `self.targets` might be `[(62, -3), (140, 11)]`.
+([robots.md](robots.md#the-radar) says more, with other ways to use it.) Turning the turret by the bearing should
+bring it round to the target, and the robot fires only when the target is within 2 of straight ahead.
 
 ![a target's bearing: from the turret, within 16 either side](images/bearing.svg)
 

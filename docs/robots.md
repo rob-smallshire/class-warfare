@@ -176,7 +176,7 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 | `turret` | the way its turret, and so its gun and radar, faces, from the hull: -128 to 127 |
 | `health` | 100 to begin with; at 0 the robot is out |
 | `gun` | ticks until the gun can fire again: 0 when it can |
-| `targets` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from the turret, positive to the left |
+| `targets` | a list of the robots in its radar, nearest first, each a tuple `(distance, bearing)`; empty if it sees none: see [The radar](#the-radar) |
 | `ahead` | how far, in pixels, its hull could drive straight ahead before a wall or a barrier, up to 160 |
 | `bumped` | where it ran into a wall, a barrier or a robot since its last turn, from the hull, -128 to 127; or `None` |
 | `hit` | where the last bullet to hit it since its last turn came from, from the hull; or `None`. A Ministry shell counts too: from the middle of where it landed |
@@ -186,9 +186,65 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 
 ### The radar
 
-The radar looks the way the turret faces, 16 256ths of a turn either side (45 degrees in all), up to 240 pixels,
-and not through walls, though over barriers. It gives where each robot is, not which: a robot can't tell one from
-another, except by keeping track of where each was.
+The radar is on the turret, and looks the way the gun points: 16 256ths of a turn either side (45 degrees in all), up
+to 240 pixels, and not through walls, though over barriers. Before each turn the game sets `self.targets` to what it
+sees: a list, with a tuple `(distance, bearing)` for each robot in it.
+
+| | |
+|---|---|
+| `distance` | pixels from this robot's middle to the other's, a whole number, up to 240 |
+| `bearing` | the way to the other's middle from the way the gun points, in 256ths of a turn: -16 to 16, positive to the left, 0 dead ahead of the gun |
+| the order | nearest first; two as near as each other in order of bearing, right to left |
+| who is in it | every robot that is alive, in range and in sight; never this one, and never a wreck |
+| when it sees nothing | an empty list, `[]`, which is false |
+
+![a target's bearing: from the turret, within 16 either side](images/bearing.svg)
+
+With three robots in sight, say, `self.targets` might be `[(62, -3), (140, 11), (140, 14)]`: one 62 pixels away, a
+little to the right of the gun, and two further off to the left.
+
+It says where each robot is, not which: a robot can't tell one from another, except by keeping track of where each
+was. It is a new list at each turn, so a robot can keep it.
+
+The nearest, if there is one:
+
+```python
+if self.targets:
+    distance, bearing = self.targets[0]
+```
+
+Every one:
+
+```python
+for distance, bearing in self.targets:
+    ...
+```
+
+The one nearest the gun, the quickest to aim at:
+
+```python
+distance, bearing = min(self.targets, key=lambda target: abs(target[1]))
+```
+
+The turret onto it, firing when it is dead ahead:
+
+```python
+self.turret_turn_rate = bearing
+if -2 <= bearing <= 2:
+    self.fire()
+```
+
+Where it is on the arena, in pixels: its way on the arena is the hull's heading, the turret's turn from the hull and
+the bearing from the turret, added up ([Directions](#directions)):
+
+```python
+way = self.heading + self.turret + bearing
+x = self.x + distance * cos(way) // 256
+y = self.y - distance * sin(way) // 256     # minus: y grows downwards
+```
+
+Kept, with the tick, that is where to look again once it has gone out of sight, and, from two sightings, which way it
+is moving. [tutorial.md](tutorial.md#6-lead-the-target) leads a target that way.
 
 ## Orders
 
