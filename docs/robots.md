@@ -14,14 +14,14 @@ class Tracker(Robot):
     def think(self):
         if self.targets:
             distance, bearing = self.targets[0]
-            self.turret_turning = bearing
+            self.turret_turn_rate = bearing
             if -4 <= bearing <= 4:
                 self.fire()
         else:
-            self.turret_turning = 12
+            self.turret_turn_rate = 12
 ```
 
-- `Robot` is there without an import.
+- `Robot` is there without an import, and so are `sin`, `cos`, `atan2` and `angle` ([Directions](#directions)).
 - The robot is called by its class's name, cut to 9 characters, unless the class sets `name = "..."`.
 - `__init__(self)`, if the class has one, is called with no arguments.
 - Other modules can be imported: `math`, for one (but see [Speed](#speed)).
@@ -66,31 +66,75 @@ keep the tick of each turn, and the difference is how long the last orders stood
 
 ## Where things are
 
+![The arena: x across from the left, y down from the top, 0 to 255](images/arena-xy.svg)
+
 | | |
 |---|---|
 | The arena | 256 by 256 pixels; `x` from 0 at the left, `y` from 0 at the top, increasing downwards |
 | Walls | whole cells of 8 by 8 pixels, a grid of 32 by 32; the cells round the edge are all wall |
 | Barriers | cells of water or wire, in some arenas: a tank can't drive across one, but bullets fly over it and the radar sees over it |
-| Angles | in 256ths of a turn, anticlockwise: 0 east, 64 north, 128 west, 192 south |
-| Turning | positive turns are anticlockwise (to the left), negative clockwise |
 | A robot | its middle at `(x, y)`; a tank reaches 8 pixels from its middle, and robots' middles keep at least 16 pixels apart across or down |
 
-To go `distance` pixels the way `angle` points, with `import math`:
+A robot isn't given the map. It finds the walls as it goes, with `ahead` and `bumped`.
+
+## Directions
+
+Angles are in 256ths of a turn, and positive is anticlockwise, to the left. Each direction a robot is told is
+measured from the thing it belongs to: the hull's on the arena, the turret's on the hull, and the radar's from the
+turret.
+
+| Direction | Measured from | Range |
+|---|---|---|
+| `heading` | the arena: 0 east, 64 north, 128 west, 192 south | 0 to 255 |
+| `turret` | the hull: 0 is the way the hull faces | -128 to 127 |
+| a target's bearing, in `targets` | the turret: 0 is the way the gun points | -16 to 16 |
+| `bumped`, `hit` | the hull: where the bump or the shot came from | -128 to 127, or `None` |
+
+![heading: the way the hull faces on the arena, anticlockwise from east](images/headings.svg)
+
+![turret: from the hull, so the gun on the arena is heading + turret](images/turret.svg)
+
+![a target's bearing: from the turret, within 16 either side](images/bearing.svg)
+
+![bumped and hit: where they came from, from the hull](images/bump-hit.svg)
+
+Adding them up gives directions on the arena:
+
+| On the arena | |
+|---|---|
+| the gun | `heading + turret` |
+| a target | `heading + turret + bearing` |
+| where a shot came from | `heading + hit` |
+
+`bumped` and `hit` are `None` when nothing happened, and 0 when it happened dead ahead, which is false too: test
+`if self.hit is not None:`, not `if self.hit:`.
+
+### Trigonometry
+
+Every robot's file is given four functions that work in the same 256ths of a turn, and in whole numbers:
+
+| Function | |
+|---|---|
+| `sin(a)`, `cos(a)` | the sine and cosine of `a`, times 256: `cos(0)` is 256, `sin(64)` is 256 |
+| `atan2(north, east)` | the direction of a step `north` up the arena and `east` across it, 0 to 255 |
+| `angle(a)` | `a` brought into -128 to 127: how far one direction is from another, the short way round, is `angle(a - b)` |
+
+The arena's `y` grows downwards, so north is minus `y`. To go `distance` pixels the way `a` points:
 
 ```python
-a = angle * math.pi / 128          # in radians
-x = self.x + distance * math.cos(a)
-y = self.y - distance * math.sin(a)     # minus: y grows downwards
+x = self.x + distance * cos(a) // 256
+y = self.y - distance * sin(a) // 256       # minus: y grows downwards
 ```
 
-And back again, the way from here to `(x, y)`:
+The way from here to `(x, y)`, and how far the turret has to turn to point there:
 
 ```python
-angle = int(math.atan2(self.y - y, x - self.x) * 128 / math.pi) & 255
+way = atan2(self.y - y, x - self.x)
+turn = angle(way - self.heading - self.turret)
 ```
 
-`& 255` keeps an angle within a turn. How far an angle `a` is from another, `b`, the short way round:
-`((a - b + 128) & 255) - 128`, from -128 to 127.
+They hide the `math` module's names only in the robot's own file: `import math` still gives `math.sin` and the rest,
+in radians and fractions. `from math import sin` replaces the game's `sin` with `math`'s.
 
 ## What a robot knows
 
@@ -99,23 +143,17 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 | Attribute | |
 |---|---|
 | `x`, `y` | where its middle is, in pixels |
-| `heading` | the way its hull faces, 0 to 255 |
-| `turret` | the way its turret, and so its gun and radar, faces, 0 to 255 |
+| `heading` | the way its hull faces on the arena, 0 to 255 |
+| `turret` | the way its turret, and so its gun and radar, faces, from the hull: -128 to 127 |
 | `health` | 100 to begin with; at 0 the robot is out |
 | `gun` | ticks until the gun can fire again: 0 when it can |
 | `targets` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from the turret, positive to the left |
 | `ahead` | how far, in pixels, its hull could drive straight ahead before a wall or a barrier, up to 160 |
-| `bumped` | whether it ran into a wall, a barrier or a robot since its last turn |
-| `hurt` | whether a bullet hit it since its last turn |
+| `bumped` | where it ran into a wall, a barrier or a robot since its last turn, from the hull, -128 to 127; or `None` |
+| `hit` | where the last bullet to hit it since its last turn came from, from the hull; or `None`. A Ministry shell counts too: from the middle of where it landed |
 | `tick` | the tick it is, from 0 |
 | `warning` | the Ministry of Engagement's warning, or `None`: `(x, y, radius, ticks)`, its crosshairs to fire within `radius` pixels of `(x, y)` in `ticks` ticks (0 once they are firing) |
-
-And it can ask:
-
-| Method | |
-|---|---|
-| `self.wall(x, y)` | whether a tank can't drive to the pixel `(x, y)`: a wall or a barrier is there (anywhere outside the arena is wall) |
-| `self.threatened()` | whether the robot is within the Ministry's warning radius, where its shots may land |
+| `threatened` | whether the robot is within the Ministry's warning radius, where its shots may land |
 
 ### The radar
 
@@ -128,12 +166,11 @@ another, except by keeping track of where each was.
 | Order | |
 |---|---|
 | `self.speed = n` | pixels a tick: from -1 (backwards) to 3 |
-| `self.turning = n` | the hull's turn, in 256ths of a turn a tick: from -8 (clockwise) to 8 (anticlockwise) |
-| `self.turret_turning = n` | the turret's turn on the hull, from -16 to 16; the turret turns with the hull as well, so its turn in the arena is `turning + turret_turning` |
+| `self.turn_rate = n` | the hull's turn, in 256ths of a turn a tick: from -8 (clockwise) to 8 (anticlockwise) |
+| `self.turret_turn_rate = n` | the turret's turn on the hull, from -16 to 16; the turret turns with the hull as well, so its turn on the arena is `turn_rate + turret_turn_rate` |
 | `self.fire()` | a bullet, the way the turret faces, if `gun` is 0 |
-| `self.escape()` | orders to drive out of the Ministry's zone: full speed straight ahead, turning at walls |
 
-Orders out of range are brought into range. They stand until changed: a robot that sets `turret_turning = 8` and
+Orders out of range are brought into range. They stand until changed: a robot that sets `turret_turn_rate = 8` and
 then has no turn for 30 ticks has turned its turret 240 256ths of a turn, nearly all the way round.
 
 ## Guns and bullets
@@ -183,11 +220,11 @@ the end. A robot that never finishes thinking stops the game until ESCAPE.
 
 The 32016 is slow, and on Panos thinking time is turns. Some guidance:
 
-- **Whole numbers are fast; fractions are slow.** Every sum with fractions is done in software, and each answer is a
-  new object. `math` is there, but a robot that uses it every turn gets fewer turns.
-- **Make tables once.** Build tables of what you need when the file is run, at the top of the file, and use them as
-  lists after that. [robots/hawk.py](../robots/hawk.py) makes tables of cosines and angles with `math`, and then works
-  in whole numbers, positions in 16ths of a pixel.
+- **Whole numbers are fast; fractions are slow.** Each sum with fractions makes a new object, and `math` works in
+  them. The game's `sin`, `cos`, `atan2` and `angle` work in whole numbers, from tables in the engine.
+  [robots/hawk.py](../robots/hawk.py) uses them, and works in whole numbers throughout, positions in 16ths of a pixel.
+- **Make tables once.** Build tables of anything else you need when the file is run, at the top of the file, and use
+  them as lists after that.
 - **Calls cost.** A function called many times a turn costs more than the same code written out where it's used.
 - **Watch it on Panos.** `+T` on the command line prints, at the end of a round, how many turns each robot had and how
   many centiseconds it spent thinking.

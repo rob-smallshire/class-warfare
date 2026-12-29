@@ -3,12 +3,12 @@
 
 class Crawler(Robot):
     def think(self):
-        if self.ahead < 20 or self.bumped:
-            self.turning = 8    # a quarter turn: 8 of its ticks to think
+        if self.ahead < 20 or self.bumped is not None:
+            self.turn_rate = 8      # a quarter turn: 8 of its ticks to think
             self.speed = 0
         else:
-            self.turning = 0
+            self.turn_rate = 0
             self.speed = 3
-        self.turret_turning = 6
+        self.turret_turn_rate = 6
         if self.targets and self.targets[0][1] * self.targets[0][1] < 16:
             self.fire()

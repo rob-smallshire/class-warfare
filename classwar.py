@@ -212,24 +212,19 @@ class Robot:
         """Fire a bullet the way the turret faces, if the gun is ready (self.gun is 0)."""
         self._fire = True
 
-    def threatened(self):
-        """Whether the Ministry of Engagement's bombs may reach this robot where it is: see self.warning."""
-        if self.warning is None:
-            return False
-        x, y, radius, ticks = self.warning
-        return (self.x - x) * (self.x - x) + (self.y - y) * (self.y - y) <= radius * radius
 
-    def escape(self):
-        """Orders to drive on out of the Ministry's zone: straight ahead, turning at walls."""
-        self.speed = 3
-        self.turning = 8 if self.ahead < 20 or self.bumped else 0
+def threatened(robot):
+    """Whether the Ministry of Engagement's bombs may reach ROBOT where it is: see its warning."""
+    if robot.warning is None:
+        return False
+    x, y, radius, ticks = robot.warning
+    return (robot.x - x) * (robot.x - x) + (robot.y - y) * (robot.y - y) <= radius * radius
 
-    def wall(self, x, y):
-        """Whether a tank can't drive to the pixel (x, y) of the arena: a wall is there, or a barrier, which the
-        radar sees over and shells fly over."""
-        c = x // CELL
-        r = y // CELL
-        return not (0 <= c < COLS and 0 <= r < ROWS) or self._game.walls[r * COLS + c] != 0
+
+# What each robot's file is given besides Robot: trigonometry in 256ths of a turn, anticlockwise from east, as the
+# robots' headings and bearings are. sin and cos are times 256; atan2(north, east) is the heading of a vector, north
+# positive; angle(a) is a brought into -128 to 127. They hide math's names in a robot's file, not math's own
+ROBOT_NAMES = {"sin": cwengine.sin, "cos": cwengine.cos, "atan2": cwengine.atan2, "angle": cwengine.angle}
 
 
 class Random:
@@ -394,10 +389,9 @@ class Game:
                 (224 if south else 32) if east else (160 if south else 96)
             cwengine.add(x, y, heading, colours(index)[1])
             robot = cls()
-            robot._game = self
             robot.speed = 0
-            robot.turning = 0
-            robot.turret_turning = 0
+            robot.turn_rate = 0
+            robot.turret_turn_rate = 0
             self.bodies.append(Body(robot, index, (cls.name or cls.__name__)[:9]))
         self.tick = 0
         self.round = []
@@ -413,8 +407,9 @@ class Game:
 
     def think(self, body):
         robot = body.robot
-        (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hurt,
+        (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hit,
          robot.ahead, robot.targets, robot.warning) = cwengine.sense(body.index)
+        robot.threatened = threatened(robot)
         robot.tick = self.tick
         robot._fire = False
         body.turns += 1
@@ -429,7 +424,7 @@ class Game:
             body.broken = "%s: %s" % (type(e).__name__, e)
             cwengine.orders(body.index, 0, 0, 0)
             return
-        cwengine.orders(body.index, robot.speed, robot.turning, robot.turret_turning)
+        cwengine.orders(body.index, robot.speed, robot.turn_rate, robot.turret_turn_rate)
         if robot._fire:
             cwengine.fire(body.index)
 
@@ -1481,7 +1476,9 @@ def load(filename):
             source = file.read()
     except OSError:
         raise ValueError("can't read %s" % filename)
-    namespace = {"Robot": Robot, "__name__": filename}
+    namespace = dict(ROBOT_NAMES)
+    namespace["Robot"] = Robot
+    namespace["__name__"] = filename
     exec(source, namespace)
     found = [value for value in namespace.values()
              if isinstance(value, type) and issubclass(value, Robot) and value is not Robot]

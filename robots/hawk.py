@@ -5,38 +5,18 @@
 # since orders stand for every tick until its next turn. Bombs threatened,
 # it drives straight away from the crosshairs.
 #
-# Its sums are in whole numbers, from tables made once: the 32016 has no
-# floating point of its own, and a turn spent thinking slows everyone.
+# Its sums are in whole numbers, with the game's sin, cos, atan2 and angle,
+# in 256ths of a turn: floating point is slow on the 32016, and a turn spent
+# thinking slows everyone.
 
-import math
-
-# 256ths of a turn: the cosine of each, in 256ths
-COS = [int(round(256 * math.cos(i * math.pi / 128))) for i in range(256)]
-# the angle, in 256ths of a turn, whose tangent is i/64, for i to 64
-ATAN = [int(round(math.atan(i / 64) * 128 / math.pi)) for i in range(65)]
 TURN = 41                      # 256ths of a turn in a radian, nearly
 BULLET = 4                     # pixels a tick
 
 
-def angle(dx, dy):
-    # the way to (dx, dy), in 256ths of a turn: 0 east, 64 north
-    dy = -dy
-    ax = abs(dx)
-    ay = abs(dy)
-    if ax >= ay:
-        a = ATAN[ay * 64 // ax] if ax else 0
-    else:
-        a = 64 - ATAN[ax * 64 // ay]
-    if dx < 0:
-        a = 128 - a
-    if dy < 0:
-        a = -a
-    return a & 255
-
-
-def apart(a, b):
-    # from b to a, the short way round: -128 to 127
-    return ((a - b + 128) & 255) - 128
+def towards(dx, dy):
+    # the way to (dx, dy), y down the arena, in 256ths of a turn: 0 east,
+    # 64 north
+    return atan2(-dy, dx)
 
 
 def share(n, d):
@@ -69,11 +49,11 @@ class Hawk(Robot):
             # caught on a corner or a robot: back off and forward by turns,
             # turning one way all the while
             self.speed = -1 if self.stuck % 4 < 2 else 3
-            self.turning = 8 * self.way
+            self.turn_rate = 8 * self.way
             if self.targets:
                 self.aim_seen(gap)
             return
-        if self.hurt or self.bumped:
+        if self.hit is not None or self.bumped is not None:
             self.way = -self.way
         if self.warning is not None and self.danger():
             self.flee(gap)
@@ -91,24 +71,26 @@ class Hawk(Robot):
 
     def flee(self, gap):
         wx, wy = self.warning[0], self.warning[1]
-        away = angle(self.x - wx, self.y - wy)
+        away = towards(self.x - wx, self.y - wy)
         if self.x == wx and self.y == wy:
             away = self.heading
         self.steer(away, 3, gap)
-        self.turret_turning = 16
+        self.turret_turn_rate = 16
 
     def aim_seen(self, gap):
         # Where the quarry is, and so how it is moving; a shot, if the gun
         # is on where it will be when the bullet gets there; and the turret
         # turning to be on it by the next turn. All in 16ths of a pixel,
         # and all here, since calls are slow. The way to it, and how far.
+        # The turret is measured from the hull, and the radar's bearings
+        # from the turret: the way the turret faces on the arena is both.
         distance, bearing = self.targets[0]
         x = self.x * 16
         y = self.y * 16
-        turret = self.turret
+        turret = (self.heading + self.turret) & 255
         a = (turret + bearing) & 255
-        tx = x + (distance * COS[a] >> 4)
-        ty = y - (distance * COS[(a - 64) & 255] >> 4)
+        tx = x + (distance * cos(a) >> 4)
+        ty = y - (distance * sin(a) >> 4)
         vx, vy = self.vx, self.vy
         if self.mark:
             mx, my, mt = self.mark
@@ -125,19 +107,18 @@ class Hawk(Robot):
         self.mark = (tx, ty, self.tick)
         t = distance * 16 // BULLET         # the bullet's ticks, in 16ths
         if self.gun == 0:
-            off = angle(tx + (vx * t >> 4) - x, ty + (vy * t >> 4) - y)
+            off = towards(tx + (vx * t >> 4) - x, ty + (vy * t >> 4) - y)
             # a bullet hits within 7 pixels: within 6 of where it will be
-            if abs(((off - turret + 128) & 255) - 128) <= \
+            if abs(angle(off - turret)) <= \
                     max(1, 6 * TURN // max(distance, 1)):
                 self.fire()
         h = self.heading
         step = self.speed * gap
         t += gap * 16
-        off = angle(tx + (vx * t >> 4) - x - (step * COS[h] >> 4),
-                    ty + (vy * t >> 4) - y
-                    + (step * COS[(h - 64) & 255] >> 4))
-        self.turret_turning = share(((off - turret + 128) & 255) - 128,
-                                    gap) - self.turning
+        off = towards(tx + (vx * t >> 4) - x - (step * cos(h) >> 4),
+                  ty + (vy * t >> 4) - y + (step * sin(h) >> 4))
+        self.turret_turn_rate = share(angle(off - turret), gap) \
+            - self.turn_rate
         return a, distance
 
     def hunt(self, gap):
@@ -155,40 +136,27 @@ class Hawk(Robot):
         if self.mark:
             mx, my, mt = self.mark
             t = self.tick - mt
-            off = apart(angle(mx + self.vx * t - self.x * 16,
-                              my + self.vy * t - self.y * 16),
-                        self.turret)
+            off = angle(towards(mx + self.vx * t - self.x * 16,
+                            my + self.vy * t - self.y * 16)
+                        - self.heading - self.turret)
             if abs(off) > 40:
                 self.look = 1 if off > 0 else -1
             if abs(off) > 24:
-                sweep = 16 + abs(self.turning)
+                sweep = 16 + abs(self.turn_rate)
             if t > 80:
                 self.mark = None
-        self.turret_turning = self.look * sweep - self.turning
+        self.turret_turn_rate = self.look * sweep - self.turn_rate
         self.steer(self.heading + 32 * self.way if self.ahead < 40
                    else self.heading, 2, gap)
 
     def steer(self, want, speed, gap):
-        # the hull round to WANT, at walls the other way
-        want &= 255
+        # the hull round to WANT; at a wall, round the way it circles
         if self.ahead < 12 + speed * gap:
-            left = self.clear(self.heading + 33)
-            right = self.clear(self.heading - 33)
-            self.turning = 8 if left >= right else -8
+            self.turn_rate = 8 * self.way
             self.speed = 0 if self.ahead < 8 else 1
             return
-        off = ((want - self.heading + 128) & 255) - 128
-        turning = (off + (gap >> 1)) // gap if off >= 0 else \
+        off = angle(want - self.heading)
+        rate = (off + (gap >> 1)) // gap if off >= 0 else \
             -(((gap >> 1) - off) // gap)
-        self.turning = 8 if turning > 8 else -8 if turning < -8 else turning
+        self.turn_rate = 8 if rate > 8 else -8 if rate < -8 else rate
         self.speed = speed if abs(off) < 48 else 1
-
-    def clear(self, a):
-        # how far is open that way, up to 48 pixels
-        a &= 255
-        c = COS[a]
-        s = -COS[(a - 64) & 255]
-        for d in range(8, 56, 8):
-            if self.wall(self.x + (c * d >> 8), self.y + (s * d >> 8)):
-                return d
-        return 48

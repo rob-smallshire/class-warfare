@@ -9,10 +9,11 @@
 //                                         whether it intervenes
 //   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels, its turret facing as its hull;
 //                                         colour for its bullets
-//   cwengine.sense(n) -> (x, y, heading, turret, health, gun, bumped, hurt, ahead, seen, warning)
-//                                         what robot n knows, as docs/robots.md has it; bumped and hurt start
-//                                         again from False
-//   cwengine.orders(n, speed, turning, turret_turning)   its standing orders, brought into range
+//   cwengine.sense(n) -> (x, y, heading, turret, health, gun, bumped, hit, ahead, seen, warning)
+//                                         what robot n knows, as docs/robots.md has it; bumped and hit start
+//                                         again from None
+//   cwengine.orders(n, speed, turn_rate, turret_turn_rate)   its standing orders, brought into range
+//   cwengine.sin(a), cos(a), atan2(north, east), angle(a)    the robots' trigonometry, in 256ths of a turn
 //   cwengine.fire(n) -> bool              a bullet from robot n's turret, if its gun is ready
 //   cwengine.step()                       a tick: every robot moves by its orders, every bullet flies
 //   cwengine.state(n) -> (alive, health, shots, hits, kills, bombed)   bombed: by the Ministry, times hit
@@ -83,6 +84,7 @@
                             // from its middle, so that tanks never overlap, which the host can't draw
 #define HIT 7
 #define MIN_FIELDS 3
+#define NOWHERE -1          // no bump or hit since the robot's last turn
 
 // The Ministry of Engagement
 #define ZONE 24             // a zone's radius, in pixels
@@ -121,7 +123,7 @@ typedef struct {
     int heading;            // the hull's, 0 to 255, 0 east, 64 north
     int turret;             // the turret's, gun and radar, the same way
     int health, gun, speed, turning, turret_turning;
-    int bumped, hurt, alive;
+    int bumped, hit, alive;     // where the last bump and hit came from, as headings, or NOWHERE
     int shots, hits, kills;
     int colour;
     int ax16, ay16;         // where it has kept near, for the Ministry
@@ -224,6 +226,60 @@ static int atan2_256(int north, int east) {
     return a & 255;
 }
 
+// HEADING from FROM, -128 to 127, positive anticlockwise
+static int relative(int heading, int from) {
+    return ((heading - from + 128) & 255) - 128;
+}
+
+// The robots' trigonometry, in 256ths of a turn, anticlockwise from east: sin and cos times 256, rounded; atan2 of a
+// vector with north positive, as the engine's own
+static const short sin256_quarter[65] = {
+    0, 6, 13, 19, 25, 31, 38, 44, 50, 56, 62, 68, 74,
+    80, 86, 92, 98, 104, 109, 115, 121, 126, 132, 137, 142, 147,
+    152, 157, 162, 167, 172, 177, 181, 185, 190, 194, 198, 202, 206,
+    209, 213, 216, 220, 223, 226, 229, 231, 234, 237, 239, 241, 243,
+    245, 247, 248, 250, 251, 252, 253, 254, 255, 255, 256, 256, 256,
+};
+
+static int sin256(int a) {
+    a &= 255;
+    if (a <= 64) {
+        return sin256_quarter[a];
+    }
+    if (a <= 128) {
+        return sin256_quarter[128 - a];
+    }
+    if (a <= 192) {
+        return -sin256_quarter[a - 128];
+    }
+    return -sin256_quarter[256 - a];
+}
+
+static mp_obj_t cw_sin(mp_obj_t a_in) {
+    return MP_OBJ_NEW_SMALL_INT(sin256(mp_obj_get_int(a_in)));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_sin_obj, cw_sin);
+
+static mp_obj_t cw_cos(mp_obj_t a_in) {
+    return MP_OBJ_NEW_SMALL_INT(sin256(mp_obj_get_int(a_in) + 64));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_cos_obj, cw_cos);
+
+static mp_obj_t cw_atan2(mp_obj_t north_in, mp_obj_t east_in) {
+    mp_int_t north = mp_obj_get_int(north_in), east = mp_obj_get_int(east_in);
+    while (north > 0x7FFFFF || north < -0x7FFFFF || east > 0x7FFFFF || east < -0x7FFFFF) {
+        north /= 2;             // within what atan2_256's tables can take, the direction the same
+        east /= 2;
+    }
+    return MP_OBJ_NEW_SMALL_INT(atan2_256(north, east));
+}
+static MP_DEFINE_CONST_FUN_OBJ_2(cw_atan2_obj, cw_atan2);
+
+static mp_obj_t cw_angle(mp_obj_t a_in) {
+    return MP_OBJ_NEW_SMALL_INT(relative(mp_obj_get_int(a_in), 0));
+}
+static MP_DEFINE_CONST_FUN_OBJ_1(cw_angle_obj, cw_angle);
+
 // The Ministry's random numbers, 0 to n - 1: the game's own generator (classwar.py's Random), the same everywhere
 static int below(int n) {
     ministry.random = (ministry.random * 1103515245UL + 12345UL) & 0x7FFFFFFFUL;
@@ -264,15 +320,24 @@ static int solid_at(int x16, int y16) {
     return wall_at(x16, y16) == WALL;
 }
 
+// What stops robot n at (x16, y16): 0 nothing; 1 + the robot in the way; or, for a wall or a barrier, -1 - the
+// heading from the robot to the corners of it that would be in it, or to its front if they are opposite
 static int blocked(int n, int x16, int y16) {
-    int reach = REACH * 16, close = CLOSE * 16, i;
-    if (wall_at(x16 - reach, y16 - reach) || wall_at(x16 + reach, y16 - reach) || wall_at(x16 - reach, y16 + reach)
-        || wall_at(x16 + reach, y16 + reach)) {
-        return 1;
+    int reach = REACH * 16, close = CLOSE * 16, i, east = 0, north = 0, walled = 0;
+    for (i = 0; i < 4; i++) {
+        int cx = i & 1 ? reach : -reach, cy = i & 2 ? reach : -reach;
+        if (wall_at(x16 + cx, y16 + cy)) {
+            east += cx;
+            north -= cy;
+            walled = 1;
+        }
+    }
+    if (walled) {
+        return -1 - (east || north ? atan2_256(north, east) : bodies[n].heading);
     }
     for (i = 0; i < body_count; i++) {
         if (i != n && bodies[i].alive && abs(bodies[i].x16 - x16) < close && abs(bodies[i].y16 - y16) < close) {
-            return 1;
+            return 1 + i;
         }
     }
     return 0;
@@ -499,8 +564,8 @@ static mp_obj_t cw_add(size_t n_args, const mp_obj_t *args) {
     body->gun = 0;
     body->speed = 0;
     body->turning = 0;
-    body->bumped = 0;
-    body->hurt = 0;
+    body->bumped = NOWHERE;
+    body->hit = NOWHERE;
     body->alive = 1;
     body->visible = 1;
     body->shown_health = HEALTH;
@@ -572,11 +637,11 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
     items[0] = MP_OBJ_NEW_SMALL_INT(body->x16 >> 4);
     items[1] = MP_OBJ_NEW_SMALL_INT(body->y16 >> 4);
     items[2] = MP_OBJ_NEW_SMALL_INT(body->heading);
-    items[3] = MP_OBJ_NEW_SMALL_INT(body->turret);
+    items[3] = MP_OBJ_NEW_SMALL_INT(relative(body->turret, body->heading));
     items[4] = MP_OBJ_NEW_SMALL_INT(body->health);
     items[5] = MP_OBJ_NEW_SMALL_INT(body->gun);
-    items[6] = mp_obj_new_bool(body->bumped);
-    items[7] = mp_obj_new_bool(body->hurt);
+    items[6] = body->bumped == NOWHERE ? mp_const_none : MP_OBJ_NEW_SMALL_INT(relative(body->bumped, body->heading));
+    items[7] = body->hit == NOWHERE ? mp_const_none : MP_OBJ_NEW_SMALL_INT(relative(body->hit, body->heading));
     items[8] = MP_OBJ_NEW_SMALL_INT(ahead);
     items[9] = mp_obj_new_list(seen_count, seen);
     items[10] = mp_const_none;
@@ -587,8 +652,8 @@ static mp_obj_t cw_sense(mp_obj_t n_in) {
         warning[3] = MP_OBJ_NEW_SMALL_INT(ministry.phase == MINISTRY_WARNING ? ministry.ticks : 0);
         items[10] = mp_obj_new_tuple(4, warning);
     }
-    body->bumped = 0;
-    body->hurt = 0;
+    body->bumped = NOWHERE;
+    body->hit = NOWHERE;
     return mp_obj_new_tuple(11, items);
 }
 static MP_DEFINE_CONST_FUN_OBJ_1(cw_sense_obj, cw_sense);
@@ -674,7 +739,7 @@ static void bomb(int x, int y) {
         dy = (body->y16 >> 4) - y;
         if (body->alive && dx * dx + dy * dy <= BOMB_REACH * BOMB_REACH) {
             body->health -= BOMB_DAMAGE;
-            body->hurt = 1;
+            body->hit = atan2_256(dy, -dx);     // towards the bomb's middle, from the robot's
             ministry.hit |= i == ministry.target;
             if (body->health <= 0) {
                 body->health = 0;
@@ -769,7 +834,7 @@ static void ministry_step(void) {
 }
 
 static mp_obj_t cw_step(void) {
-    int i, j, x16, y16, hit = HIT * 16;
+    int i, j, x16, y16, other, hit = HIT * 16;
     body_t *body;
     bullet_t *bullet;
     for (i = 0; i < body_count; i++) {
@@ -785,8 +850,12 @@ static mp_obj_t cw_step(void) {
         if (body->speed) {
             x16 = body->x16 + cos16(body->heading) * body->speed;
             y16 = body->y16 - sin16(body->heading) * body->speed;
-            if (blocked(i, x16, y16)) {
-                body->bumped = 1;
+            other = blocked(i, x16, y16);
+            if (other) {
+                // Towards the robot it ran into, or the wall
+                body->bumped = other > 0 ? atan2_256(-((bodies[other - 1].y16 - body->y16) >> 4),
+                                                     (bodies[other - 1].x16 - body->x16) >> 4)
+                                         : -1 - other;
             } else {
                 body->x16 = x16;
                 body->y16 = y16;
@@ -813,7 +882,7 @@ static mp_obj_t cw_step(void) {
             }
             body = &bodies[j];          // as the loop left it, which gcc can't see
             body->health -= DAMAGE;
-            body->hurt = 1;
+            body->hit = (atan2_256(-bullet->dy16, bullet->dx16) + 128) & 255;      // whence the bullet came
             bodies[bullet->owner].hits++;
             bodies[bullet->owner].landed = 1;
             if (body->health <= 0) {
@@ -1120,6 +1189,10 @@ static const mp_rom_map_elem_t cwengine_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR_reset), MP_ROM_PTR(&cw_reset_obj) },
     { MP_ROM_QSTR(MP_QSTR_add), MP_ROM_PTR(&cw_add_obj) },
     { MP_ROM_QSTR(MP_QSTR_sense), MP_ROM_PTR(&cw_sense_obj) },
+    { MP_ROM_QSTR(MP_QSTR_sin), MP_ROM_PTR(&cw_sin_obj) },
+    { MP_ROM_QSTR(MP_QSTR_cos), MP_ROM_PTR(&cw_cos_obj) },
+    { MP_ROM_QSTR(MP_QSTR_atan2), MP_ROM_PTR(&cw_atan2_obj) },
+    { MP_ROM_QSTR(MP_QSTR_angle), MP_ROM_PTR(&cw_angle_obj) },
     { MP_ROM_QSTR(MP_QSTR_orders), MP_ROM_PTR(&cw_orders_obj) },
     { MP_ROM_QSTR(MP_QSTR_fire), MP_ROM_PTR(&cw_fire_obj) },
     { MP_ROM_QSTR(MP_QSTR_step), MP_ROM_PTR(&cw_step_obj) },

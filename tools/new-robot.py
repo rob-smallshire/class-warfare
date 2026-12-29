@@ -27,9 +27,10 @@ HEADER = '''# {title}: a robot for Class Warfare. (Say here what it does.)
 # What it knows, set before each turn (docs/robots.md says more):
 #   self.x, self.y      its middle, in pixels, 0 to 255 from the left and
 #                       the top
-#   self.heading        the way its hull faces, in 256ths of a turn: 0 east,
-#                       64 north, 128 west, 192 south
-#   self.turret         the way its turret (gun and radar) faces, the same
+#   self.heading        the way its hull faces on the arena, in 256ths of a
+#                       turn: 0 east, 64 north, 128 west, 192 south
+#   self.turret         the way its turret (gun and radar) faces, from the
+#                       hull: -128 to 127, 0 straight ahead, + to the left
 #   self.health         100 to begin with; a hit takes 10
 #   self.gun            ticks until the gun can fire: 0 when it can
 #   self.targets        robots in its radar, nearest first, each (distance,
@@ -37,46 +38,53 @@ HEADER = '''# {title}: a robot for Class Warfare. (Say here what it does.)
 #                       turret, positive to the left
 #   self.ahead          pixels it could drive straight ahead before a wall
 #                       or a barrier, up to 160
-#   self.bumped         whether it hit a wall, a barrier or a robot since
-#                       its last turn
-#   self.hurt           whether it was hit since its last turn
+#   self.bumped         where it ran into a wall, a barrier or a robot since
+#                       its last turn, from the hull, -128 to 127; or None
+#   self.hit            where a shot that hit it since its last turn came
+#                       from, from the hull; or None. (0 is dead ahead, and
+#                       false: test "is not None")
 #   self.tick           the tick it is
 #   self.warning        the Ministry of Engagement's warning, (x, y, radius,
 #                       ticks), or None
-#   self.wall(x, y)     whether a tank can't drive to a pixel of the arena:
-#                       a wall or a barrier (water, wire) is there
-#   self.threatened()   whether it is where the Ministry's shots may land
+#   self.threatened     whether it is where the Ministry's shots may land
 #
 # Its orders, which stand until changed:
 #   self.speed = n      pixels a tick, -1 to 3
-#   self.turning = n    the hull's turn a tick, -8 (clockwise) to 8
-#   self.turret_turning = n
+#   self.turn_rate = n  the hull's turn a tick, -8 (clockwise) to 8
+#   self.turret_turn_rate = n
 #                       the turret's turn on the hull, -16 to 16
 #   self.fire()         a bullet the way the turret faces, if self.gun is 0
-#   self.escape()       orders to drive out of the Ministry's way
+#
+# Its trigonometry, in whole numbers and 256ths of a turn:
+#   sin(a), cos(a)      times 256
+#   atan2(north, east)  the direction of a step; north is minus y
+#   angle(a)            a brought into -128 to 127
 '''
 
 SENSIBLE = '''
 class {title}(Robot):
     def think(self):
-        if self.threatened():
-            self.escape()           # the Ministry's crosshairs on it: away
-            return
-        if self.ahead < 24 or self.bumped:
+        if self.ahead < 24 or self.bumped is not None:
             # a wall ahead: turn, slowly
             self.speed = 1
-            self.turning = 8
+            self.turn_rate = 8
+        elif self.threatened:
+            # the Ministry's crosshairs on it: away from them, fast
+            x, y, radius, ticks = self.warning
+            away = atan2(y - self.y, self.x - x)
+            self.speed = 3
+            self.turn_rate = max(-8, min(8, angle(away - self.heading)))
         else:
             self.speed = 2
-            self.turning = 0
+            self.turn_rate = 0
         if self.targets:
             # a robot in the radar: the turret onto it, firing when on it
             distance, bearing = self.targets[0]
-            self.turret_turning = bearing
+            self.turret_turn_rate = bearing
             if -3 <= bearing <= 3:
                 self.fire()
         else:
-            self.turret_turning = 10    # nothing seen: sweep
+            self.turret_turn_rate = 10  # nothing seen: sweep
 '''
 
 BARE = '''

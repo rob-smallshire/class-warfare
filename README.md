@@ -14,11 +14,11 @@ class Tracker(Robot):
     def think(self):
         if self.targets:
             distance, bearing = self.targets[0]
-            self.turret_turning = bearing
+            self.turret_turn_rate = bearing
             if -4 <= bearing <= 4:
                 self.fire()
         else:
-            self.turret_turning = 12
+            self.turret_turn_rate = 12
 ```
 
 ## Installation
@@ -227,18 +227,23 @@ tick after tick, until it changes them.
 | It knows | |
 |---|---|
 | `self.x`, `self.y` | where it is, in pixels: 0 to 255 from the left and from the top |
-| `self.heading`, `self.turret` | the ways its hull and its turret face, in 256ths of a turn: 0 east, 64 north |
+| `self.heading` | the way its hull faces on the arena, in 256ths of a turn: 0 east, 64 north |
+| `self.turret` | the way its turret faces, from the hull: -128 to 127, positive to the left |
 | `self.targets` | the robots in its radar, nearest first, each `(distance, bearing)`, bearing from the turret, positive to the left |
 | `self.health`, `self.gun` | its health, from 100, and ticks until its gun can fire again |
-| `self.ahead`, `self.bumped`, `self.hurt` | how far it can drive before a wall or a barrier; whether it ran into something, or was hit, since its last turn |
-| `self.tick`, `self.warning` | the tick it is; the Ministry's warning, or `None` |
+| `self.ahead` | how far it can drive before a wall or a barrier |
+| `self.bumped`, `self.hit` | where it ran into something, or was hit from, since its last turn, from the hull; or `None` |
+| `self.tick`, `self.warning`, `self.threatened` | the tick it is; the Ministry's warning, or `None`; whether its bombs may land here |
 
 | Its orders | |
 |---|---|
 | `self.speed = n` | pixels a tick, -1 to 3 |
-| `self.turning = n` | the hull's turn a tick, -8 to 8, positive to the left |
-| `self.turret_turning = n` | the turret's turn on the hull, -16 to 16 |
+| `self.turn_rate = n` | the hull's turn a tick, -8 to 8, positive to the left |
+| `self.turret_turn_rate = n` | the turret's turn on the hull, -16 to 16 |
 | `self.fire()` | a bullet the way the turret faces, when the gun is loaded |
+
+Every robot's file is given `sin`, `cos`, `atan2` and `angle`, which work in whole numbers and 256ths of a turn.
+[docs/robots.md](docs/robots.md#directions) has diagrams of the arena and of which way each direction is measured from.
 
 A robot can remember: it keeps whatever it puts on `self` from turn to turn. On Panos, turns are shared by thinking
 time, so a robot that thinks twice as long gets half as many turns.
