@@ -4,7 +4,7 @@ Robots written as Python classes fight it out in an arena, on a BBC Micro with a
 Acorn Panos. You write the robots; the game pits them against each other, one round at a time or in leagues and
 tournaments that run unattended for as long as the machine does.
 
-![Six robots in The Citadel](docs/images/round.png)
+![Six robots fighting in the Eastern Bloc](docs/images/round.png)
 
 A robot is a class with a `think` method. This one turns its turret to the nearest robot it can see, and fires when
 it's on target:
@@ -26,7 +26,7 @@ class Tracker(Robot):
 You need:
 
 - a BBC Micro B+ with a 32016 second processor, running Panos 1.4, and a SCSI hard disc; or
-- the [Beebium](https://github.com/rob-smallshire/beebium) emulator, set up as that machine.
+- an emulator, such as [Beebium](https://github.com/rob-smallshire/beebium), set up as that machine.
 
 With a Music 5000 and a sideways RAM bank free (a B+ 128K has them), each arena has its own music. Without them the
 game is the same, with its sound effects. So far the game has run only in emulation, never on real hardware.
@@ -62,10 +62,7 @@ screen, and for `micropy classwar-mpy +V`.
 The Beebium preset is a 128K B+ with the Large 32016 Second Processor (10 MHz, 4 MB) and a Music 5000, and a hard
 disc with Panos and the game. The Panos is Daniel's [Panos 1.4f1](https://github.com/drdpj/panos-modula2-fixed),
 Acorn's with 86 of its faults fixed. It starts Panos by itself, in the game's directory, so all there is to type is
-`classwar`. Import it into Beebium's presets, or start it as it is:
-
-    beebium-server model-b-plus-128k import-preset classwar-VERSION.beebium-preset
-    beebium-server model-b-plus-128k --preset classwar-VERSION.beebium-preset
+`classwar`. Import it into Beebium with its File > Import Presets... menu.
 
 To make a hard disc image of your own, with Panos and the game as you build it, see `tools/make-disc.py`
 ([docs/development.md](docs/development.md)).

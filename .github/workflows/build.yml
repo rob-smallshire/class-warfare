@@ -161,7 +161,7 @@ jobs:
 
           For Beebium, the emulator:
 
-          - \`classwar-$v.beebium-preset\`: a 128K B+ with the Large 32016 Second Processor and a Music 5000, and a hard disc with the game on [Panos 1.4f1](https://github.com/drdpj/panos-modula2-fixed), Daniel's Panos with Acorn's faults fixed. It starts Panos by itself, in the game's directory. Import it into Beebium's presets, or start it with \`beebium-server model-b-plus-128k --preset classwar-$v.beebium-preset\`.
+          - \`classwar-$v.beebium-preset\`: a 128K B+ with the Large 32016 Second Processor and a Music 5000, and a hard disc with the game on [Panos 1.4f1](https://github.com/drdpj/panos-modula2-fixed), Daniel's Panos with Acorn's faults fixed. It starts Panos by itself, in the game's directory. Import it into Beebium with its File > Import Presets... menu.
 
           Then, in the game's directory (\`set dir adfs::0.\$.ClassWar\`), type \`classwar\`. Each disc's \`readme-txt\` says more, and the [README](https://github.com/rob-smallshire/class-warfare#readme) says how to play and to write robots.
 
