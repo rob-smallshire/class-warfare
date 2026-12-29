@@ -57,7 +57,8 @@ KB): they live there, not in the heap, and nothing reads them from the disc. A c
 built again (make doesn't see a changed manifest's flags: after adding or removing one, delete the build directory),
 unless their source is beside the script: an import looks in the script's directory before the frozen modules.
 `classwar.py` itself stays a file, `classwar-mpy`. `micropython-lib`, a submodule of MicroPython, must be checked
-out, though the game uses none of it: MicroPython's build insists.
+out, though the game uses none of it: MicroPython's build insists. So must MicroPython's own `mpy-cross`, which
+compiles the modules to freeze them: `make -C micropython/mpy-cross` in panos-micropython.
     build-host-classwar/micropython ~/Code/class-warfare/classwar.py robots/tracker.py robots/sniper.py
 
 On the host the game has no screen and no clock: it plays the battle and prints the results. Every option works

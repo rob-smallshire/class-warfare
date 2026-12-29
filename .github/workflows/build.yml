@@ -73,6 +73,9 @@ jobs:
         working-directory: class-warfare
         run: uv run --no-project --with py65 python tests/tanks_sim.py
 
+      - name: Build mpy-cross, which freezes the game's modules into MicroPython (manifest.py)
+        run: make -C panos-micropython/micropython/mpy-cross -j4
+
       - name: Build MicroPython with the game, for this machine, and fight a battle
         run: |
           make -C panos-micropython/ports/panos TARGET=host VARIANT=float \
