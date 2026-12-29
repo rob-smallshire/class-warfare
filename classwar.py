@@ -423,8 +423,17 @@ class Game:
             heading = (0 if x < size // 2 else 128) if y == size // 2 else \
                 (224 if south else 32) if east else (160 if south else 96)
             cwengine.add(x, y, heading, colours(index)[1])
-            robot = cls()
-            self.bodies.append(Body(robot, index, (cls.name or cls.__name__)[:9]))
+            # A robot whose __init__ raises sits the round out, still, as one whose think() raises does; a bare Robot
+            # stands in for it
+            broken = None
+            try:
+                robot = cls()
+            except Exception as e:
+                robot = Robot()
+                broken = "%s: %s" % (type(e).__name__, e)
+            body = Body(robot, index, (cls.name or cls.__name__)[:9])
+            body.broken = broken
+            self.bodies.append(body)
         self.tick = 0
         self.round = []
         # On Panos, where the clock is real, turns are shared by time: the next is the robot that has spent least

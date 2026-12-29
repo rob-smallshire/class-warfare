@@ -23,8 +23,37 @@ class Tracker(Robot):
 
 - `Robot` is there without an import, and so are `sin`, `cos`, `atan2` and `angle` ([Directions](#directions)).
 - The robot is called by its class's name, cut to 9 characters, unless the class sets `name = "..."`.
-- `__init__(self)`, if the class has one, is called with no arguments.
+- `__init__(self)`, if the class has one, is called with no arguments: see [Starting](#starting).
 - Other modules can be imported: `math`, for one (but see [Speed](#speed)).
+
+### Starting
+
+A robot that wants to keep things from turn to turn sets them up in `__init__`. It takes no arguments but `self`:
+the game makes each robot with `Mine()`.
+
+```python
+class Mine(Robot):
+    def __init__(self):
+        self.last_tick = 0      # kept from turn to turn: the tick of its last turn
+        self.home = None        # where it started, set at its first turn
+        self.speed = 2          # an order: it stands from the first tick
+
+    def think(self):
+        if self.home is None:
+            self.home = (self.x, self.y)
+        ...
+```
+
+- **No `super().__init__()` is needed.** `Robot` has no `__init__` of its own; calling it does no harm.
+- **It runs at the start of every round,** as each round makes its robots afresh. What a robot keeps on `self` lasts
+  the round. What it keeps on its class (`Mine.seen_before = ...`) lasts from round to round, but every robot of the
+  class shares it.
+- **It knows nothing yet.** `x`, `y`, `heading`, `turret`, `targets`, `tick` and the rest are set before each turn,
+  and not before the first: reading them in `__init__` raises an `AttributeError`. Anything that depends on where
+  the robot is, or what it sees, waits for its first `think()`, as `home` does here.
+- **Orders given in it stand from the first tick:** `speed`, `turn_rate` and `turret_turn_rate`, as in `think()`.
+- **If it raises an exception,** the robot sits the round out where it started, as one whose `think()` raises does,
+  and the results say why.
 
 ## Files and names
 
@@ -221,8 +250,9 @@ The Ministry deals with robots that hide.
 
 ## When a robot goes wrong
 
-If `think` raises an exception, the robot stops where it is and thinks no more. The game goes on, and says why at
-the end. A robot that never finishes thinking stops the game until ESCAPE.
+If `think` raises an exception, the robot stops where it is and thinks no more; if `__init__` does, the robot sits
+the round out where it started. The game goes on, and says why at the end. A robot that never finishes thinking
+stops the game until ESCAPE.
 
 ## Speed
 

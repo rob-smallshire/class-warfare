@@ -76,10 +76,12 @@ class Lookout(Robot):
 
 `self.tick` is the tick it is, so the ticks since the robot's last turn tell it how many ticks its orders will stand
 for, near enough, until the next. It keeps the tick of each turn in `self.last_tick`: a robot is made afresh at the
-start of each round, and what it keeps on `self` is there at its next turn. Turning by the bearing divided by the
-ticks brings the turret round to the target in time for the next turn: `//` divides in whole numbers, which are
-quicker than fractions on the 32016. (On Panos a robot that thinks for longer gets fewer turns, so the gap varies;
-dividing by it allows for that too.)
+start of each round, which calls its `__init__`, and what it keeps on `self` is there at its next turn. (`__init__`
+takes no arguments but `self`, and can't look at `self.tick` or anything else the robot knows: they are set before
+each turn. [robots.md](robots.md#starting) says more.) Turning by the bearing divided by the ticks brings the turret
+round to the target in time for the next turn: `//` divides in whole numbers, which are quicker than fractions on
+the 32016. (On Panos a robot that thinks for longer gets fewer turns, so the gap varies; dividing by it allows for
+that too.)
 
 It wins 9 in 20. It is still a sitting target, though.
 
