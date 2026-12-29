@@ -32,17 +32,19 @@ HEADER = '''# {title}: a robot for Class Warfare. (Say here what it does.)
 #   self.turret         the way its turret (gun and radar) faces, the same
 #   self.health         100 to begin with; a hit takes 10
 #   self.gun            ticks until the gun can fire: 0 when it can
-#   self.seen           robots in its radar, nearest first, each (distance,
+#   self.targets        robots in its radar, nearest first, each (distance,
 #                       bearing): bearing in 256ths of a turn from the
 #                       turret, positive to the left
-#   self.ahead          pixels it could drive straight ahead before a wall,
-#                       up to 160
-#   self.bumped         whether it hit a wall or a robot since its last turn
+#   self.ahead          pixels it could drive straight ahead before a wall
+#                       or a barrier, up to 160
+#   self.bumped         whether it hit a wall, a barrier or a robot since
+#                       its last turn
 #   self.hurt           whether it was hit since its last turn
 #   self.tick           the tick it is
 #   self.warning        the Ministry of Engagement's warning, (x, y, radius,
 #                       ticks), or None
-#   self.wall(x, y)     whether a pixel of the arena is wall
+#   self.wall(x, y)     whether a tank can't drive to a pixel of the arena:
+#                       a wall or a barrier (water, wire) is there
 #   self.threatened()   whether it is where the Ministry's shots may land
 #
 # Its orders, which stand until changed:
@@ -67,9 +69,9 @@ class {title}(Robot):
         else:
             self.speed = 2
             self.turning = 0
-        if self.seen:
+        if self.targets:
             # a robot in the radar: the turret onto it, firing when on it
-            distance, bearing = self.seen[0]
+            distance, bearing = self.targets[0]
             self.turret_turning = bearing
             if -3 <= bearing <= 3:
                 self.fire()

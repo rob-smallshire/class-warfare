@@ -1,0 +1,32 @@
+# Checkpoint's music: a stakeout by night, Cold War jazz. D minor, swung: a muted trumpet over a walking bass, vibes
+# comping the Charleston, a ride and brushes; then the stakeout itself, the bass stuck on A, the vibes circling, the
+# strings holding their breath. Original.
+#
+#   A    Dm6 Dm6 Gm7 Gm7 Ebmaj7 A7 Dm6 A7, the trumpet
+#   B    over an A pedal: the vibes' figure, the strings
+#   then A again, and round
+
+piece checkpoint: tempo=126 steps=12 time=4/4 level=0
+voices: tpt bass vib1 vib2 str ride(fixed) brush(fixed) kick(fixed)
+
+pattern A:
+  tpt: @brass pR1 v0 r2 r8 o4 a8 o5 d8 f8 | e4. d8 c+4 d4 | r4 g8 f8 e-8 d8 c8 o4 b-8 | o5 c2 r2 | r8 o5 g8 b-8 o6 d8 c4 o5 b-8 g8 | a2. r4 | r8 o5 f8 a8 o6 c8 o5 b4 g+4 | a1 |
+  bass: @pizz pC v0 o2 d4 f4 a4 b4 | o3 d4 c4 o2 a4 a-4 | o2 g4 b-4 o3 d4 f4 | o3 e-4 d4 o2 b-4 d4 | o2 e-4 g4 b-4 o3 d4 | o3 c+4 o2 a4 g4 e4 | o2 d4 f4 a4 b4 | o2 a4 g4 e4 c+4 |
+  vib1: @vibes pL1 v-4 o4 b%20 b%4 r2 | b%20 b%4 r2 | b-%20 b-%4 r2 | b-%20 b-%4 r2 | o5 d%20 d%4 r2 | c+%20 c+%4 r2 | o4 b%20 b%4 r2 | o5 c+%20 c+%4 r2 |
+  vib2: @vibes pL2 v-6 o4 [f%20 f%4 r2 |]4 [g%20 g%4 r2 |]2 f%20 f%4 r2 | g%20 g%4 r2 |
+  str: [r1 |]8
+  ride: @ride pR1 o5 [v-14 c4 v-10 c%8 v-18 c%4 v-14 c4 v-10 c%8 v-18 c%4 |]8
+  brush: @brush pL1 o4 [r4 v-14 c4 r4 c4 |]8
+  kick: @kick pC o2 [v-22 c4 c4 c4 c4 |]8
+
+pattern B:
+  tpt: [r1 |]8
+  bass: @pizz pC v0 [o2 a4 r4 a4 r8 a8 |]6 o2 b-4 r4 b-4 r8 b-8 | o2 a4 g4 e4 c+4 |
+  vib1: @vibes pL1 v-2 [o5 e8 f8 e8 c+8 r2 |]2 o5 g8 b-8 a8 e8 r2 | o5 f8 e8 d8 c+8 r2 | [o5 e8 f8 e8 c+8 r2 |]2 o5 b-8 a8 g8 f8 e4 d4 | o5 c+2 e2 |
+  vib2: @vibes pL2 v-8 [o4 d1 |]6 o4 d1 | o4 c+1 |
+  str: @strings pR2 v-12 [o4 a1 |]6 o4 b-1 | o4 a1 |
+  ride: @ride pR1 o5 [v-14 c4 v-10 c%8 v-18 c%4 v-14 c4 v-10 c%8 v-18 c%4 |]8
+  brush: @brush pL1 o4 [r4 v-16 c4 r4 c4 |]8
+  kick: @kick pC o2 [v-18 c4 r4 r4 r4 |]8
+
+order: A A B A | loop 1

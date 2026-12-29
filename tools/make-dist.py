@@ -12,12 +12,15 @@ VERSION, which bump-my-version keeps (.bumpversion.toml): 2026.1 gives, with _ f
                               parts. DFS has no directories, 7 letters a name and few types, so the files are kept
                               there under short names of the type -dat, and get their own names as they are copied.
   classwar-2026_1-music.ssd   the arenas' music, for a Music 5000: optional, installed after the game
+  classwar-2026_1-extras.ssd  six extra arenas, with their music: optional, installed after the game
   classwar-2026_1-source.ssd  the game's source, classwar-py, for reading, changing and running: optional too
   classwar-2026_1.adl         the game on an ADFS L floppy, a directory ClassWar as Panos keeps it on ADFS, with an
                               install-cmd to copy it to a hard disc: for a 32016 at 8 or 10 MHz, whose ADFS reads them.
                               The music too, if it fits, or else on classwar-2026_1-music.adl
+  classwar-2026_1-extras.adl  the extra arenas, the same way
   classwar-2026_1-source.adl  the source, the same way
-  classwar-2026_1.zip         everything, in one directory ClassWar, for an Econet file server: nothing to install
+  classwar-2026_1.zip         everything, the extras too, in one directory ClassWar, for an Econet file server:
+                              nothing to install
   classwar-2026_1.beebium-preset
                               a machine for Beebium, the emulator: a 128K Model B+ with the Large 32016 Second
                               Processor (10 MHz, 4 MB) and a Music 5000, and a hard disc with Panos and the game,
@@ -58,6 +61,8 @@ FIXED_PANOS_URL = ("https://github.com/drdpj/panos-modula2-fixed/releases/downlo
 FIXED_PANOS_SHA256 = "5d553904f0c7118c281cf5f9c3389f106b82932dae5e33e3432e777889478656"
 PRESET_BASE = "model-b-plus-large-32016-copro"      # Beebium's: its hard disc, ROMs and second processor
 THUMBNAIL_SIZE = (680, 540)                          # as Beebium's own presets' pictures
+# The extra arenas, on a disc of their own with their music: the rest come with the game (docs/gallery.md)
+EXTRA_ARENAS = ("checkpoint", "collective", "dmz", "havana", "islands", "metro")
 WIDEST = 78                          # the lines of the readmes, shown on Panos's 80 columns
 
 
@@ -260,15 +265,23 @@ def main():
                 sys.exit(f"make-dist: {robot_filepath}:{line_number} is wider than {make_disc.ROBOT_WIDEST}")
         game.append((f"robots.{robot_filepath.stem}-py", source, f"rob{number}"))
     arena_names = sorted(path.stem for path in (GAME_DIRPATH / "arenas").glob("*.arn"))
-    music = []
+    for name in arena_names:
+        if len(name) > 10:
+            sys.exit(f"make-dist: arenas/{name}.arn: ADFS and Panos keep 10 letters of a name at most")
+    if missing := set(EXTRA_ARENAS) - set(arena_names):
+        sys.exit(f"make-dist: no extra arenas {', '.join(sorted(missing))}")
+    music, extras = [], []
     for number, name in enumerate(arena_names, 1):
-        game.append((f"arenas.{name}-arn", (GAME_DIRPATH / "arenas" / f"{name}.arn").read_bytes(), f"map{number}"))
-        game.append((f"arenas.{name}-art", (GAME_DIRPATH / "arenas" / f"{name}.art").read_bytes(), f"pic{number}"))
+        extra = name in EXTRA_ARENAS
+        (extras if extra else game).append(
+            (f"arenas.{name}-arn", (GAME_DIRPATH / "arenas" / f"{name}.arn").read_bytes(), f"map{number}"))
+        (extras if extra else game).append(
+            (f"arenas.{name}-art", (GAME_DIRPATH / "arenas" / f"{name}.art").read_bytes(), f"pic{number}"))
         if (GAME_DIRPATH / "arenas" / f"{name}.mus").exists():
-            music.append((f"arenas.{name}-mus", (GAME_DIRPATH / "arenas" / f"{name}.mus").read_bytes(),
-                          f"mus{number}"))
+            (extras if extra else music).append(
+                (f"arenas.{name}-mus", (GAME_DIRPATH / "arenas" / f"{name}.mus").read_bytes(), f"mus{number}"))
     source = [("classwar-py", (GAME_DIRPATH / "classwar.py").read_bytes(), "source")]
-    for _, data, _ in game + music + source:
+    for _, data, _ in game + music + extras + source:
         if not data:
             sys.exit("make-dist: an empty file, which DFS can't keep safely")
 
@@ -378,6 +391,7 @@ def main():
             "   classwar",
             "To have the arenas' music, with a Music 5000, install the music disc too,",
             "classwar-...-music.ssd, the same way. Its readme-txt says how to play.",
+            "For six more arenas, install classwar-...-extras.ssd the same way.",
         ]
 
     game_count = dfs_set([("readme-txt", readme_data, "guide")] + game, lambda number, count: f"{stem}-{number}.ssd",
@@ -398,6 +412,7 @@ def main():
                 [f"$ .echo The {what} of Class Warfare {game_version} is in <Dir>."])
 
     extra_set(music, "music", "CW MUSIC", "The arenas' music, for a Music 5000, each arena's own.")
+    extra_set(extras, "extras", "CW EXTRAS", "Six extra arenas, with barriers, and their music.")
     extra_set(source, "source", "CW SOURCE", "The game's source, classwar-py: run it with micropy classwar-py")
 
     # ADFS and NFS keep name-type as _type.name: the file name in the directory _type, with the RISC OS filetype
@@ -450,11 +465,14 @@ def main():
         files = music + [("install-cmd", adl_install(music, "the arenas' music",
                                                      [f"$ .echo The music is in <Dir>."]), None)]
         tree(out_dirpath / f"{stem}-music.adl", files, True)
+    files = extras + [("install-cmd", adl_install(extras, "the extra arenas",
+                                                  ["$ .echo The extra arenas are in <Dir>.arenas."]), None)]
+    tree(out_dirpath / f"{stem}-extras.adl", files, True)
     files = source + [("install-cmd", adl_install(source, "the game's source",
                                                   [f"$ .echo The source is in <Dir>: micropy classwar-py"]), None)]
     tree(out_dirpath / f"{stem}-source.adl", files, True)
-    tree(out_dirpath / f"{stem}.zip", game + music + source + common, False)
-    preset(out_dirpath / f"{stem}.beebium-preset", game + music + source + common, game_version,
+    tree(out_dirpath / f"{stem}.zip", game + music + extras + source + common, False)
+    preset(out_dirpath / f"{stem}.beebium-preset", game + music + extras + source + common, game_version,
            fixed_panos_data(GAME_DIRPATH / "build" / "downloads"), Image.open(GAME_DIRPATH / "art" / "splash.png"),
            disc, work_dirpath)
     made.append(out_dirpath / f"{stem}.beebium-preset")

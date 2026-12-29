@@ -70,7 +70,7 @@ class Hawk(Robot):
             # turning one way all the while
             self.speed = -1 if self.stuck % 4 < 2 else 3
             self.turning = 8 * self.way
-            if self.seen:
+            if self.targets:
                 self.aim_seen(gap)
             return
         if self.hurt or self.bumped:
@@ -102,7 +102,7 @@ class Hawk(Robot):
         # is on where it will be when the bullet gets there; and the turret
         # turning to be on it by the next turn. All in 16ths of a pixel,
         # and all here, since calls are slow. The way to it, and how far.
-        distance, bearing = self.seen[0]
+        distance, bearing = self.targets[0]
         x = self.x * 16
         y = self.y * 16
         turret = self.turret
@@ -141,7 +141,7 @@ class Hawk(Robot):
         return a, distance
 
     def hunt(self, gap):
-        if self.seen:
+        if self.targets:
             to, distance = self.aim_seen(gap)
             # across the line to it, closing in when far, away when near
             lean = 52 if distance > 130 else 88 if distance < 45 else 64

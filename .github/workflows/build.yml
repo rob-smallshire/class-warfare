@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  PCC_VERSION: "0.8.0"
+  PCC_VERSION: "0.9.1"
   BEEBASM_VERSION: "1.10"
   PANOS_MICROPYTHON_DIRPATH: ${{ github.workspace }}/panos-micropython
 
@@ -142,11 +142,13 @@ jobs:
 
           - \`classwar-$v-1.ssd\` and the rest: the game. Put disc 1 in drive 0 and type \`dfs::0.install\`, then each next disc and the line the one before gives.
           - \`classwar-$v-music.ssd\`: the arenas' music, for a Music 5000. Optional: install it after the game, the same way.
+          - \`classwar-$v-extras.ssd\`: six extra arenas, with their music ([the gallery](https://github.com/rob-smallshire/class-warfare/blob/master/docs/gallery.md) shows them). Optional: install it after the game, the same way.
           - \`classwar-$v-source.ssd\`: the game's source, \`classwar-py\`. Optional.
 
           For a 32016 at 8 or 10 MHz, on ADFS floppies, which Panos reads as \`adfs::4\`:
 
           - \`classwar-$v.adl\`: the game$( [ -e dist/classwar-$v-music.adl ] && echo "; \`classwar-$v-music.adl\`, the music" || echo " and the music"). Type \`adfs::4.\$.ClassWar.install\`.
+          - \`classwar-$v-extras.adl\`: the extra arenas. Optional.
           - \`classwar-$v-source.adl\`: the source. Optional.
 
           For an Econet file server:

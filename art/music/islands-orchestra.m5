@@ -1,0 +1,14 @@
+# The Archipelago's orchestra: balalaikas, a choir, a bowed bass, the wind and a bell (tools/m5/score.py's notation).
+
+wave pluckw: 1:1 2:.7 3:.55 4:.45 5:.35 6:.3 7:.25 8:.2
+wave choir: 1:1 2:.6 3:.3 4:.15 5:.05                  # an "oo", dark
+wave cello: lowpass mix=1 cutoff=4 resonance=.5
+wave bell: 1:1 2:.5 3:.6 5:.45 7:.3 9:.25 11:.2 13:.1  # a camp's bell
+wave hiss: noise seed=29
+
+inst bal: wave=pluckw attack=128 decay=10 sustain=-30 release=4
+inst strum: wave=pluckw attack=128 decay=14 sustain=-40 release=4
+inst choir: wave=choir attack=2 decay=0 sustain=0 release=1 vibrato=25 depth=7
+inst bass: wave=cello attack=24 decay=1 sustain=-4 release=6 vibrato=20 depth=7
+inst wind: wave=hiss attack=1 decay=0 sustain=-10 release=1 pitch=0,64,-32,96,-80,24,-16,48,-96,32,0,-64,80,-24,16,-48
+inst bell: wave=bell attack=128 decay=1 sustain=-48 release=1

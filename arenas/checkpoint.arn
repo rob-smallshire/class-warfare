@@ -1,0 +1,43 @@
+# Class Warfare arena. A divided city: the Wall down the middle, slits in it, and east of it the death
+# strip's wire and tank traps, which shells cross but tanks can't; one crossing, by the Allied hut.
+# Fair: three start in the West, three in the East, each a half turn from its pair.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and
+# the radar pass over it), . open, 1 to 6 where robots start: a round uses the first as many as it has robots (one
+# more if that is odd), each robot given one of them at random. The cells round the edge are walls. The picture,
+# checkpoint.art, is made by tools/make-arena.py from art/arenas/checkpoint.png.
+name Checkpoint
+palette 0 6 3 7
+
+################################
+#..............##~~~...........#
+#................~~~...........#
+#..............##~~~...........#
+#...####...######~~~...#####...#
+#...####...######~~~...#####...#
+#...####...######~~~...#####...#
+#...####...######~~~...........#
+#...####...######~~~...........#
+#..............##~~~...........#
+#................~~~........##.#
+#........3.....##~~~....6...##.#
+#..............##~~~...........#
+#..............................#
+#..............................#
+#.......##..................2..#
+#..1....##.....................#
+#..............................#
+#..............................#
+#..............##~~~...........#
+#......5.......##~~~..4.....##.#
+#................~~~........##.#
+#..............##~~~...........#
+#...####...######~~~...........#
+#...####...######~~~...........#
+#...####...######~~~...#####...#
+#...####...######~~~...#####...#
+#...####...######~~~...#####...#
+#..............##~~~...........#
+#................~~~...........#
+#..............##~~~...........#
+################################
+# Its music, checkpoint.mus, from art/music/checkpoint.m5 by tools/make-music.py, plays if the host has sideways RAM.

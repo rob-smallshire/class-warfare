@@ -1,0 +1,43 @@
+# Class Warfare arena. The Archipelago: camps on islands in a frozen sea, joined by bridges four cells wide; the
+# commandant's island in the middle. The sea is a barrier: shells and the radar cross it, tanks keep to
+# the land. Fair: each start a half turn from its pair; the west's two islands are dead ends.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and
+# the radar pass over it), . open, 1 to 6 where robots start: a round uses the first as many as it has robots (one
+# more if that is odd), each robot given one of them at random. The cells round the edge are walls. The picture,
+# islands.art, is made by tools/make-arena.py from art/arenas/islands.png.
+name Archipelago
+palette 7 4 0 1
+
+################################
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#~###.....~~~......~~~.....###~#
+#~###......................###~#
+#~.............5..............~#
+#~............................~#
+#~...1....................3...~#
+#~........~~~......~~~........~#
+#~........~~~~....~~~~........~#
+#~........~~~~....~~~~........~#
+#~~~~~~~~~~~~~....~~~~~~....~~~#
+#~~~~~~~~~~~~~....~~~~~~....~~~#
+#~~~~~~~~~~~........~~~~....~~~#
+#~~~~~~~~~~~........~~~~....~~~#
+#~~~~~~~~~~~........~~~~....~~~#
+#~~~~~~~~~~~...##...~~~~....~~~#
+#~~~~~~~~~~~...##...~~~~....~~~#
+#~~~~~~~~~~~........~~~~....~~~#
+#~~~~~~~~~~~........~~~~....~~~#
+#~~~~~~~~~~~........~~~~....~~~#
+#~~~~~~~~~~~~~....~~~~~~....~~~#
+#~~~~~~~~~~~~~....~~~~~~....~~~#
+#~........~~~~....~~~~........~#
+#~........~~~~....~~~~........~#
+#~........~~~......~~~........~#
+#~...4....................2...~#
+#~............................~#
+#~..............6.............~#
+#~###......................###~#
+#~###.....~~~......~~~.....###~#
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+################################
+# Its music, islands.mus, from art/music/islands.m5 by tools/make-music.py, plays if the host has sideways RAM.

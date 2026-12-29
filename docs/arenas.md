@@ -5,15 +5,21 @@ music.
 
 An arena is a text file in `arenas`, which can be edited in the Panos editor: notes; `name` and the words shown under
 the scores; `palette` and its four colours (VDU 19's 0 to 7, the floor's first: the tanks take the other three); and
-32 rows of 32 cells, each 8 pixels square, `#` a wall, `.` open, and `1` to `6` where the robots start. A round uses
+32 rows of 32 cells, each 8 pixels square, `#` a wall, `~` a barrier, `.` open, and `1` to `6` where the robots start. A round uses
 the first starts, as many as it has robots, and gives them out at random. Some arenas are fair, their starts in pairs
 a half turn apart (`1` and `2`, `3` and `4`, `5` and `6`); the newer four are not, their first starts the privileged
 ones, inside the walls or already processed, and the luck of the draw decides who is born there. The cells round the
 edge are walls.
 
-The eight: Eastern Bloc, Walled Garden, The Works, Lunar Plain; The Gauntlet, a queue snaking down to the processing
-hall; The Citadel, the Ministry's headquarters by night, walls within walls; Panopticon, a watchtower over a yard and
-the wings off it; and Members Only, a golf club, the members in their grounds and everyone else on the course.
+A barrier is water, a ditch, wire or a track pit: a tank can't drive across it, so `ahead`, `wall()` and
+`bumped` count it as they count a wall, but shells fly over it and the radar sees across it.
+
+[The gallery](gallery.md) shows them all. The standard eight: Eastern Bloc, Walled Garden, The Works, Lunar Plain;
+The Gauntlet, a queue snaking down to the processing hall; The Citadel, the Ministry's headquarters by night, walls
+within walls; Panopticon, a watchtower over a yard and the wings off it; and Members Only, a golf club, the members
+in their grounds and everyone else on the course. The six extras, each with barriers: Checkpoint, a divided city;
+Havana, the town round its bay; The DMZ, fought across the line; Archipelago, islands joined by bridges; The
+Collective, fields cut by ditches; and The Metro, a palace underground.
 
 Its picture, NAME.art beside it, is what the screen shows: any picture at all, painted or drawn, as long as its
 walls are about where the cells are. A tank stops at a wall cell, wherever the picture puts its edge, so a tree's
@@ -25,9 +31,9 @@ picture into the screen before the round, and the tanks are drawn over it and ke
         --preview build/garden-check.png                                            make arenas/garden.art from it
 
 `draw` paints a picture from the walls in a theme (bloc, garden, moon, works, gauntlet, citadel, panopticon or
-members). `convert` turns any picture, at any size,
-drawn square as the screen shows it, into the arena's colours; its preview outlines the wall cells and marks the
-starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
+members, and the extras' checkpoint, havana, dmz, archipelago for islands.arn, collective or metro). `convert` turns
+any picture, at any size, drawn square as the screen shows it, into the arena's colours; its preview outlines the
+wall cells and marks the starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
 
 An arena may have music too, NAME.mus beside it, for a Music 5000. It plays through the round if the host has a
 sideways RAM bank free (a B+ 128K, say); without one, or without the board, the arena is as it was. Every arena has
@@ -43,6 +49,12 @@ its own, each original and played on the board's 16 channels at most, to the are
 | The Citadel | the Ministry by night, 12/8: an organ's drone, an ostinato, a heartbeat, the bell, horns and timpani |
 | Panopticon | the watchtower, in 5/4: a searchlight sliding, a ticking pulse, a cold motif and the alarm |
 | Members Only | the golf club's minuet, for string quartet and harpsichord, a ball struck at the end of each part |
+| Checkpoint | a stakeout, Cold War jazz in D minor: a muted trumpet, a walking bass, vibes, a ride and brushes |
+| Havana | a son in 3-2 clave: the piano's montuno, the bass's tumbao, a trumpet; then the mambo and the cowbell |
+| The DMZ | two bugles, one each side of the line, calling and answering over strings and drums that won't agree |
+| Archipelago | a lament in E minor on a balalaika in tremolo, a men's choir humming; the wind, a camp's bell |
+| The Collective | a harvest polka in G for accordions, the tuba's oom and a snare; the trio in C |
+| The Metro | a grand waltz in D: violins in octaves, the pah-pah, a harp; the trio in G, the horns singing |
 
 Q turns the music off and on with the rest of the sound. Each score uses art/music/NAME-orchestra.m5 for its
 instruments, or art/music/orchestra.m5 if it has none:

@@ -1,0 +1,16 @@
+# The Metro's orchestra: a grand waltz's (tools/m5/score.py's notation).
+
+wave violin: lowpass mix=1 cutoff=7 resonance=.5
+wave horn: lowpass mix=.6 cutoff=4.5 resonance=.2
+wave cellow: lowpass mix=1 cutoff=4 resonance=.5
+wave soft: lowpass mix=1 cutoff=3.5 resonance=.2
+wave harp: 1:1 2:.4 3:.2 4:.1 6:.05
+wave thump: 1:1 2:.3 3:.08
+wave hiss: noise seed=37
+
+inst vln: wave=violin attack=24 decay=1 sustain=-3 release=4 vibrato=14 depth=7
+inst horn: wave=horn attack=20 decay=1 sustain=-2 release=5 vibrato=30 depth=7
+inst bass: wave=cellow attack=96 decay=4 sustain=-10 release=6
+inst pah: wave=soft attack=96 decay=6 sustain=-14 release=4
+inst harp: wave=harp attack=128 decay=6 sustain=-34 release=6
+inst timp: wave=thump attack=128 decay=2 sustain=-48 release=3 pitch=24,12,6,2,0

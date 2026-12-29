@@ -1,0 +1,27 @@
+# The Archipelago's music: a lament in E minor, the tune on a balalaika in tremolo, another strumming under it, a
+# men's choir humming, a bowed bass; then the wind gets up and a camp's bell tolls, and the lament goes up a
+# fourth, and comes home. Original.
+#
+#   A    Em Am D G C Am B7 Em, the lament
+#   W    the wind and the bell, with A
+#   order: A, A with the wind, A+5 with the wind, A
+
+piece islands: tempo=66 steps=12 time=4/4 level=0
+voices: bal strum ch1 ch2 bass wind bell
+
+pattern A:
+  bal: @bal pR1 v0 o5 [e16]8 [f+16]4 [g16]4 | [a16]12 [g16]4 | [f+16]8 [e16]4 [d16]4 | [g16]16 | [e16]8 [g16]4 o6 [c16]4 | o5 [b16]8 [a16]8 | [a16]4 [g16]4 [f+16]8 | [e16]16 |
+  strum: @strum pL1 v-4 [o3 e8 b8 o4 g8 o3 b8]2 | [o3 a8 o4 e8 a8 e8]2 | [o3 d8 a8 o4 f+8 o3 a8]2 | [o3 g8 o4 d8 g8 d8]2 | [o3 c8 g8 o4 e8 o3 g8]2 | [o3 a8 o4 e8 a8 e8]2 | [o3 b8 o4 f+8 a8 d+8]2 | [o3 e8 b8 o4 g8 o3 b8]2 |
+  ch1: @choir pL2 v-8 o4 b1 | a1 | a1 | b1 | g1 | a1 | f+1 | g1 |
+  ch2: @choir pR2 v-8 o4 g1 | e1 | f+1 | g1 | e1 | c1 | d+1 | e1 |
+  bass: @bass pC v-2 o2 e1 | a1 | d1 | g1 | c1 | a1 | b1 | e1 |
+
+pattern W:
+  wind: @wind pL v-14 o4 [c1 |]8
+  bell: @bell pR o5 [v-6 e2 r2 | r1 |]4
+
+pattern Q:
+  wind: [r1 |]8
+  bell: [r1 |]8
+
+order: A,Q A,W A,W+5 A,Q | loop 1

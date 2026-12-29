@@ -4,7 +4,9 @@
 // (src/beebsprites.c) where everything is each tick.
 //
 //   cwengine.reset(walls, seed=1, ministry=True)   a new battle: walls, 1024 bytes, a row of 32 cells at a time, 1 for
-//                                         a wall; seed for the Ministry's random choices; and whether it intervenes
+//                                         a wall, 2 for a barrier (water, wire: a tank can't cross it, but shells and
+//                                         the radar pass over it), 0 open; seed for the Ministry's random choices; and
+//                                         whether it intervenes
 //   cwengine.add(x, y, heading, colour) -> n   a robot, its middle at (x, y) pixels, its turret facing as its hull;
 //                                         colour for its bullets
 //   cwengine.sense(n) -> (x, y, heading, turret, health, gun, bumped, hurt, ahead, seen, warning)
@@ -148,7 +150,9 @@ typedef struct {
     int big;                // BLAST_HIT, BLAST_BOMB or BLAST_WRECK
 } blast_t;
 
-static unsigned char walls[COLS * ROWS];
+static unsigned char walls[COLS * ROWS];      // WALL, BARRIER or 0
+#define WALL 1
+#define BARRIER 2
 static body_t bodies[MAX_BODIES];
 static int body_count;
 static bullet_t bullets[MAX_BULLETS];
@@ -244,13 +248,18 @@ static int isqrt(int n) {
     return x;
 }
 
-// The arena has walls all round, and nothing passes a wall, so anything in it is in the grid
+// The arena has walls all round, and nothing passes a wall, so anything in it is in the grid. What is at a point: a
+// wall or a barrier stops a tank, and only a wall stops a shell or the radar
 static int wall_at(int x16, int y16) {
     int c = x16 >> CELL_SHIFT, r = y16 >> CELL_SHIFT;
     if (c < 0 || c >= COLS || r < 0 || r >= ROWS) {
-        return 1;
+        return WALL;
     }
     return walls[r * COLS + c];
+}
+
+static int solid_at(int x16, int y16) {
+    return wall_at(x16, y16) == WALL;
 }
 
 static int blocked(int n, int x16, int y16) {
@@ -267,11 +276,12 @@ static int blocked(int n, int x16, int y16) {
     return 0;
 }
 
-// Whether the line from (x16, y16), dx and dy pixels long, crosses no wall: looked at every 4 pixels
+// Whether the line from (x16, y16), dx and dy pixels long, crosses no wall: looked at every 4 pixels. Barriers don't
+// count: the radar sees over them
 static int clear_line(int x16, int y16, int dx, int dy, int distance) {
     int steps = distance >> 2, i;
     for (i = 1; i < steps; i++) {
-        if (wall_at(x16 + dx * 16 * i / steps, y16 + dy * 16 * i / steps)) {
+        if (solid_at(x16 + dx * 16 * i / steps, y16 + dy * 16 * i / steps)) {
             return 0;
         }
     }
@@ -295,7 +305,8 @@ static mp_obj_t cw_reset(size_t n_args, const mp_obj_t *args) {
         mp_raise_ValueError(MP_ERROR_TEXT("walls are 1024 bytes"));
     }
     for (i = 0; i < COLS * ROWS; i++) {
-        walls[i] = ((unsigned char *)info.buf)[i] != 0;
+        unsigned char cell = ((unsigned char *)info.buf)[i];
+        walls[i] = cell == 0 ? 0 : cell == BARRIER ? BARRIER : WALL;
     }
     body_count = 0;
     for (i = 0; i < MAX_BULLETS; i++) {
@@ -321,12 +332,13 @@ static mp_obj_t cw_reset(size_t n_args, const mp_obj_t *args) {
 static MP_DEFINE_CONST_FUN_OBJ_VAR_BETWEEN(cw_reset_obj, 1, 3, cw_reset);
 
 static int cell_wall(int c, int r) {
-    return c < 0 || c >= COLS || r < 0 || r >= ROWS || walls[r * COLS + c];
+    return c < 0 || c >= COLS || r < 0 || r >= ROWS || walls[r * COLS + c] == WALL;
 }
 
 // As in Don't Dither!: each wall cell is a character, drawn with a rim along each side that has no wall beside it,
 // and a dot where two such sides meet round a corner, so that joined cells make one outlined shape. A character is
 // defined (VDU 23) as each new pattern is met, from first_code up; in C, as in Python on the 32016 this took seconds.
+// A barrier's cell is a checker of dots, with no rim: it can be seen and shot across.
 static mp_obj_t cw_arena_vdu(mp_obj_t first_in, mp_obj_t colour_in) {
     static unsigned char out[4 + ROWS * 3 + COLS * ROWS + 64 * 10];
     unsigned char patterns[64][8];
@@ -350,23 +362,29 @@ static mp_obj_t cw_arena_vdu(mp_obj_t first_in, mp_obj_t colour_in) {
             for (int i = 0; i < 8; i++) {
                 rows[i] = (west ? 0 : 0x80) | (east ? 0 : 0x01);
             }
-            if (!north) {
-                rows[0] = 0xff;
-            }
-            if (!south) {
-                rows[7] = 0xff;
-            }
-            if (north && west && !cell_wall(c - 1, r - 1)) {
-                rows[0] |= 0x80;
-            }
-            if (north && east && !cell_wall(c + 1, r - 1)) {
-                rows[0] |= 0x01;
-            }
-            if (south && west && !cell_wall(c - 1, r + 1)) {
-                rows[7] |= 0x80;
-            }
-            if (south && east && !cell_wall(c + 1, r + 1)) {
-                rows[7] |= 0x01;
+            if (walls[r * COLS + c] == BARRIER) {
+                for (int i = 0; i < 8; i++) {
+                    rows[i] = i & 1 ? 0x22 : 0x88;
+                }
+            } else {
+                if (!north) {
+                    rows[0] = 0xff;
+                }
+                if (!south) {
+                    rows[7] = 0xff;
+                }
+                if (north && west && !cell_wall(c - 1, r - 1)) {
+                    rows[0] |= 0x80;
+                }
+                if (north && east && !cell_wall(c + 1, r - 1)) {
+                    rows[0] |= 0x01;
+                }
+                if (south && west && !cell_wall(c - 1, r + 1)) {
+                    rows[7] |= 0x80;
+                }
+                if (south && east && !cell_wall(c + 1, r + 1)) {
+                    rows[7] |= 0x01;
+                }
             }
             int kind = 0;
             while (kind < kinds && memcmp(patterns[kind], rows, 8) != 0) {
@@ -707,7 +725,7 @@ static mp_obj_t cw_step(void) {
         }
         bullet->x16 += bullet->dx16;
         bullet->y16 += bullet->dy16;
-        if (!wall_at(bullet->x16, bullet->y16)) {
+        if (!solid_at(bullet->x16, bullet->y16)) {
             for (j = 0; j < body_count; j++) {
                 body = &bodies[j];
                 if (body->alive && j != bullet->owner && abs(body->x16 - bullet->x16) < hit

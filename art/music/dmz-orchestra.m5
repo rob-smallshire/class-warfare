@@ -1,0 +1,13 @@
+# The DMZ's orchestra: two bugles, the drums, the strings (tools/m5/score.py's notation).
+
+wave bugle: lowpass mix=1 cutoff=8 resonance=.7        # a bugle, open
+wave mute: lowpass mix=1 cutoff=3.5 resonance=.3       # the same, soft, as the note begins
+wave saw: 1:1 2:.5 3:.333 4:.25 5:.2 6:.167 7:.143 8:.125 9:.111 10:.1
+wave thump: 1:1 2:.3 3:.08
+wave hiss: noise seed=23
+
+inst bugle: wave=mute attack=48 decay=2 sustain=-4 release=6 waves=mute:2,bugle pitch=-24,-10,-3,0 vibrato=30 depth=7
+inst trem: wave=saw attack=16 decay=0 sustain=-4 release=4 vibrato=1 depth=14
+inst timp: wave=thump attack=128 decay=2 sustain=-48 release=3 pitch=24,12,6,2,0
+inst bd: wave=thump attack=128 decay=6 sustain=-48 release=6 pitch=160,80,32,8,0
+inst snare: wave=hiss attack=128 decay=10 sustain=-48 release=10 pitch=0,40,-24,56,-40,16,-8,32,-48,24,0

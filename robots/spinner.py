@@ -10,5 +10,5 @@ class Spinner(Robot):
             self.speed = 0
             self.turning = 0
         self.turret_turning = 12
-        if self.seen:
+        if self.targets:
             self.fire()

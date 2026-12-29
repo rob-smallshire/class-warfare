@@ -1,0 +1,12 @@
+# The Collective's orchestra: two accordions, a tuba, the drums (tools/m5/score.py's notation).
+
+wave reed: 1:1 2:.8 3:.7 4:.5 5:.45 6:.3 7:.25 8:.2 9:.15   # an accordion's reeds
+wave tubaw: 1:1 2:.7 3:.45 4:.25 5:.12 6:.06
+wave thump: 1:1 2:.3 3:.08
+wave hiss: noise seed=31
+
+inst acc: wave=reed attack=40 decay=0 sustain=-2 release=4 vibrato=12 depth=7
+inst pah: wave=reed attack=96 decay=8 sustain=-16 release=6
+inst tuba: wave=tubaw attack=96 decay=6 sustain=-8 release=6 pitch=-8,0
+inst bd: wave=thump attack=128 decay=6 sustain=-48 release=6 pitch=160,80,32,8,0
+inst snare: wave=hiss attack=128 decay=10 sustain=-48 release=10 pitch=0,40,-24,56,-40,16,-8,32,-48,24,0

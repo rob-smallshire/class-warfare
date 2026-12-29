@@ -15,8 +15,8 @@ class Sniper(Robot):
             return
         self.turning = 0
         self.speed = 2 if self.hurt else 0
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             self.turret_turning = bearing
             if -2 <= bearing <= 2:
                 self.fire()

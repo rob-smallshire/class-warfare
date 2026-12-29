@@ -4,13 +4,14 @@
     uv run --project ~/Code/panos-micropython python tools/check-dist.py
 
 On a fresh copy of the 6 MHz preset's hard disc: the game's DFS floppies in drive 0 in turn, dfs::0.install for the
-first and the line each gives for the next, then the music's and the source's. Then, in the directory they made,
-the game must give its version and play a round of two robots to its end, and the source must run too.
+first and the line each gives for the next, then the music's, the extras' and the source's. Then, in the directory
+they made, the game must give its version and play a round of two robots to its end, and another in an extra arena,
+and the source must run too.
 
 Then on the Large 32016 Second Processor, the Cambridge Workstation's 10 MHz board, whose ADFS 1.30 reads ADFS
 floppies (1.40, for the 6 MHz board, has no floppy driver): the game's ADFS floppy in drive 0, which Panos calls
-adfs::4, and its install, the source's, and the game played on the hard disc. The zip is not tried, as Beebium has no
-file server set up for Panos. The preset and the harness are panos-micropython's (PANOS_MICROPYTHON_DIRPATH).
+adfs::4, and its install, the extras', the source's, and the game played on the hard disc. The zip is not tried,
+as Beebium has no file server set up for Panos. The preset and the harness are panos-micropython's (PANOS_MICROPYTHON_DIRPATH).
 
 Last, the game's own Beebium preset: it must start Panos 1.4f1 by itself, in the game's directory, and play.
 """
@@ -29,6 +30,8 @@ MICROPYTHON_DIRPATH = Path(os.environ.get("PANOS_MICROPYTHON_DIRPATH", Path.home
 LARGE_PRESET = "model-b-plus-large-32016-copro"
 DIRECTORY = "adfs::0.$.ClassWar"
 ROUND = "micropy classwar-mpy +b +m 0:20 +n robots.tracker-py robots.sniper-py"
+# An extra arena's: the DMZ puts the two either side of its barrier, so they fight across it
+EXTRA_ROUND = "micropy classwar-mpy +b +a dmz +m 0:20 +n robots.tracker-py robots.sniper-py"
 
 
 def load(name, filepath):
@@ -137,6 +140,7 @@ def main():
         step(f"set dir {DIRECTORY}")
         expect(step("micropy classwar-mpy +V"), f"Class Warfare {version}", "the version")
         expect(step(ROUND, timeout=3600), ", seed 1:", "a round")
+        expect(step(EXTRA_ROUND, timeout=3600), ", seed 1:", "a round in the DMZ")
         expect(step("micropy classwar-py +V", timeout=1200), f"Class Warfare {version}", "the source")
         expect(step("copy licence-txt"), "MIT License", "licence-txt")
 
@@ -146,7 +150,7 @@ def main():
             text = step("dfs::0.install" if number == 1 else f"dfs::0.install -dir {DIRECTORY}")
             expect(text, "", f"installing from {disc_filepath.name}")
         expect(text, f"Class Warfare {version} is in {DIRECTORY}", "installing the game")
-        for what in ("music", "source"):
+        for what in ("music", "extras", "source"):
             insert(work_dirpath / f"{stem}-{what}.ssd")
             expect(step("dfs::0.install"), f"The {what} of Class Warfare {version} is in {DIRECTORY}",
                    f"installing the {what}")
@@ -159,6 +163,8 @@ def main():
         if (work_dirpath / f"{stem}-music.adl").exists():
             insert(work_dirpath / f"{stem}-music.adl")
             expect(step("adfs::4.$.ClassWar.install"), "The music is in", "installing the music's ADL")
+        insert(work_dirpath / f"{stem}-extras.adl")
+        expect(step("adfs::4.$.ClassWar.install"), "The extra arenas are in", "installing the extras' ADL")
         insert(work_dirpath / f"{stem}-source.adl")
         expect(step("adfs::4.$.ClassWar.install"), "The source is in", "installing the source's ADL")
         play(step)

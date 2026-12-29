@@ -20,13 +20,13 @@ RETURN), and fight:
 class Lookout(Robot):
     def think(self):
         self.turret_turning = 8
-        if self.seen:
+        if self.targets:
             self.fire()
 ```
 
 `think` is called at each of the robot's turns. Here it gives two orders. `self.turret_turning = 8` turns the turret,
 which carries the gun and the radar, 8 256ths of a turn a tick, about 11 degrees, and it goes on turning so, tick
-after tick, until another order changes it. `self.seen` is the list of robots in the radar; if there is one, the
+after tick, until another order changes it. `self.targets` is the list of robots in the radar; if there is one, the
 robot fires.
 
 It fires at anything it can see anywhere in the radar's 45 degrees, so it misses a lot. It wins 3 rounds in 20.
@@ -36,8 +36,8 @@ It fires at anything it can see anywhere in the radar's 45 degrees, so it misses
 ```python
 class Lookout(Robot):
     def think(self):
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             self.turret_turning = bearing
             if abs(bearing) <= 2:
                 self.fire()
@@ -45,7 +45,7 @@ class Lookout(Robot):
             self.turret_turning = 8
 ```
 
-`self.seen[0]` is the nearest robot seen, as `(distance, bearing)`: the bearing is in 256ths of a turn from where
+`self.targets[0]` is the nearest robot seen, as `(distance, bearing)`: the bearing is in 256ths of a turn from where
 the turret points, positive to the left. Turning the turret by the bearing should bring it round to the target, and
 the robot fires only when the target is within 2 of straight ahead.
 
@@ -63,8 +63,8 @@ class Lookout(Robot):
     def think(self):
         ticks = max(1, self.tick - self.last_tick)
         self.last_tick = self.tick
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             self.turret_turning = int(bearing / ticks)
             if abs(bearing) <= 2:
                 self.fire()
@@ -96,8 +96,8 @@ class Lookout(Robot):
             self.turning = 8
         else:
             self.turning = 0
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             # the turret turns with the hull: take the hull's turn off
             self.turret_turning = int(bearing / ticks) - self.turning
             if abs(bearing) <= 2:
@@ -132,8 +132,8 @@ class Lookout(Robot):
                 self.turning = 8
             else:
                 self.turning = 0
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             self.turret_turning = int(bearing / ticks) - self.turning
             if abs(bearing) <= 2:
                 self.fire()
@@ -170,11 +170,11 @@ class Lookout(Robot):
                 self.turning = 8
             else:
                 self.turning = 0
-        if not self.seen:
+        if not self.targets:
             self.turret_turning = 8
             self.last_seen = None
             return
-        distance, bearing = self.seen[0]
+        distance, bearing = self.targets[0]
         # Where the target is: from here, the way the radar saw it
         way = (self.turret + bearing) / TURN
         x = self.x + distance * math.cos(way)

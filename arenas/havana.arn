@@ -1,0 +1,43 @@
+# Class Warfare arena. Havana: the old town's blocks and plaza along the Malecón; across the harbour mouth the
+# fortress, its embrasures on the channel; the bay, which shells cross but tanks must drive round.
+# Fair enough: one starts in the fortress, the rest in the town and round the bay.
+# 32 rows of 32 cells, 8 pixels square: # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and
+# the radar pass over it), . open, 1 to 6 where robots start: a round uses the first as many as it has robots (one
+# more if that is odd), each robot given one of them at random. The cells round the edge are walls. The picture,
+# havana.art, is made by tools/make-arena.py from art/arenas/havana.png.
+name Havana
+palette 3 4 1 7
+
+################################
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~#
+#................~~~~..........#
+#...4............~~~~.########.#
+#................~~~~.#......#.#
+#...####...###...~~~~........#.#
+#...####...###...~~~~.#..1...#.#
+#...####...###...~~~~.#......#.#
+#................~~~~........#.#
+#................~~~~.#......#.#
+#..........6.....~~~~.###...##.#
+#...####.........~~~~..........#
+#...####.........~~~~..........#
+#...####......~~~~~~~..........#
+#...####......~~~~~~~..........#
+#........2....~~~~~~~~~~~~~....#
+#.............~~~~~~~~~~~~~....#
+#..........##.~~~~~~~~~~~~~....#
+#...####...##.~~~~~~~~~~~~~....#
+#...####......~~~~~~~~~~~~~....#
+#...####......~~~~~~~~~~~~~.3..#
+#...####.......................#
+#..............................#
+#.............5................#
+#........####......######......#
+#........####......######......#
+#..............................#
+#..............................#
+#..............................#
+################################
+# Its music, havana.mus, from art/music/havana.m5 by tools/make-music.py, plays if the host has sideways RAM.

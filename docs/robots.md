@@ -12,8 +12,8 @@ turret, and whether to fire. Between turns the game carries the orders out.
 ```python
 class Tracker(Robot):
     def think(self):
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             self.turret_turning = bearing
             if -4 <= bearing <= 4:
                 self.fire()
@@ -70,6 +70,7 @@ keep the tick of each turn, and the difference is how long the last orders stood
 |---|---|
 | The arena | 256 by 256 pixels; `x` from 0 at the left, `y` from 0 at the top, increasing downwards |
 | Walls | whole cells of 8 by 8 pixels, a grid of 32 by 32; the cells round the edge are all wall |
+| Barriers | cells of water or wire, in some arenas: a tank can't drive across one, but bullets fly over it and the radar sees over it |
 | Angles | in 256ths of a turn, anticlockwise: 0 east, 64 north, 128 west, 192 south |
 | Turning | positive turns are anticlockwise (to the left), negative clockwise |
 | A robot | its middle at `(x, y)`; a tank reaches 8 pixels from its middle, and robots' middles keep at least 16 pixels apart across or down |
@@ -102,9 +103,9 @@ Before each turn the game sets these on the robot. Changing them changes nothing
 | `turret` | the way its turret, and so its gun and radar, faces, 0 to 255 |
 | `health` | 100 to begin with; at 0 the robot is out |
 | `gun` | ticks until the gun can fire again: 0 when it can |
-| `seen` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from the turret, positive to the left |
-| `ahead` | how far, in pixels, its hull could drive straight ahead before a wall, up to 160 |
-| `bumped` | whether it ran into a wall or a robot since its last turn |
+| `targets` | the robots in its radar, nearest first, each `(distance, bearing)`: distance in pixels, bearing in 256ths of a turn from the turret, positive to the left |
+| `ahead` | how far, in pixels, its hull could drive straight ahead before a wall or a barrier, up to 160 |
+| `bumped` | whether it ran into a wall, a barrier or a robot since its last turn |
 | `hurt` | whether a bullet hit it since its last turn |
 | `tick` | the tick it is, from 0 |
 | `warning` | the Ministry of Engagement's warning, or `None`: `(x, y, radius, ticks)`, its crosshairs to fire within `radius` pixels of `(x, y)` in `ticks` ticks (0 once they are firing) |
@@ -113,14 +114,14 @@ And it can ask:
 
 | Method | |
 |---|---|
-| `self.wall(x, y)` | whether the pixel `(x, y)` is wall (anywhere outside the arena is) |
+| `self.wall(x, y)` | whether a tank can't drive to the pixel `(x, y)`: a wall or a barrier is there (anywhere outside the arena is wall) |
 | `self.threatened()` | whether the robot is within the Ministry's warning radius, where its shots may land |
 
 ### The radar
 
 The radar looks the way the turret faces, 16 256ths of a turn either side (45 degrees in all), up to 240 pixels,
-and not through walls. It gives where each robot is, not which: a robot can't tell one from another, except by
-keeping track of where each was.
+and not through walls, though over barriers. It gives where each robot is, not which: a robot can't tell one from
+another, except by keeping track of where each was.
 
 ## Orders
 
@@ -138,7 +139,7 @@ then has no turn for 30 ticks has turned its turret 240 256ths of a turn, nearly
 ## Guns and bullets
 
 - A bullet leaves from the gun's muzzle, about 8 pixels out from the robot's middle the way the turret faces, and
-  flies 4 pixels a tick until it hits a wall or a robot.
+  flies 4 pixels a tick until it hits a wall or a robot, over any barrier.
 - It hits a robot when it comes within 7 pixels of its middle across and within 7 down (a square 14 pixels a side),
   and takes 10 health. A robot's own bullets don't hit it.
 - After firing, the gun takes 8 ticks to load: `gun` counts them down.

@@ -32,7 +32,7 @@ GAME_DIRPATH = Path(__file__).resolve().parent.parent
 COLS = ROWS = 32
 CELL = 8
 SIZE = COLS * CELL
-GRID = "#. 123456"
+GRID = "#~. 123456"
 # The BBC Micro's physical colours, as VDU 19 numbers them
 PHYSICAL_RGB = ((0, 0, 0), (255, 0, 0), (0, 255, 0), (255, 255, 0), (0, 0, 255), (255, 0, 255), (0, 255, 255),
                 (255, 255, 255))
@@ -67,6 +67,10 @@ class Arena:
 
     def wall(self, c, r):
         return not (0 <= c < COLS and 0 <= r < ROWS) or self.rows[r][c] == "#"
+
+    def barrier(self, c, r):
+        """A barrier's cell: water, wire, a ditch, which a tank can't cross but shells and the radar pass over"""
+        return 0 <= c < COLS and 0 <= r < ROWS and self.rows[r][c] == "~"
 
     def picture_filepath(self):
         return self.filepath.with_suffix(".art")
@@ -114,6 +118,9 @@ class Canvas:
 
     def wall_at(self, x, y):
         return self.arena.wall(x // CELL, y // CELL) if 0 <= x < SIZE and 0 <= y < SIZE else True
+
+    def barrier_at(self, x, y):
+        return 0 <= x < SIZE and 0 <= y < SIZE and self.arena.barrier(x // CELL, y // CELL)
 
     def rect(self, left, top, right, bottom, colour):
         for y in range(top, bottom + 1):
@@ -948,6 +955,11 @@ def wall_pixels(arena, cells=None):
                         {(c, r) for r in range(ROWS) for c in range(COLS) if arena.wall(c, r)})
 
 
+def barrier_pixels(arena):
+    """The pixels of the barrier cells"""
+    return group_pixels({(c, r) for r in range(ROWS) for c in range(COLS) if arena.barrier(c, r)})
+
+
 def chevron(canvas, cx, cy, direction, colour, size=5):
     """An arrow head on the floor, pointing DIRECTION: (1, 0) east, (0, 1) south, and so on"""
     dx, dy = direction
@@ -1007,7 +1019,19 @@ def theme_gauntlet(canvas, arena, seed):
                 canvas.put(x, y, white if (x // 2 + y) % 2 else black)
     # The walls: steel, railed in white along their edges, posts; their faces hazard-striped
     walls = wall_pixels(arena)
+    # The hall's desks stand alone; the ID booths stand against the lanes' walls, out of the queue's way, so they
+    # are found by where they are: a 2 by 2 block of wall cells, open to the west and east, against a wall above
+    # or below it
     booths = [group for group in components(arena)[1:] if len(group) == 4]
+    for c in range(1, COLS - 2):
+        for r in range(1, ROWS - 2):
+            cells = {(c, r), (c + 1, r), (c, r + 1), (c + 1, r + 1)}
+            if not all(arena.wall(*cell) for cell in cells) or any(cells == group for group in booths):
+                continue
+            sides = [all(not arena.wall(c + dc, r + dr) for dc, dr in side) for side in (
+                ((-1, 0), (-1, 1)), ((2, 0), (2, 1)), ((0, -1), (1, -1)), ((0, 2), (1, 2)))]
+            if sides[0] and sides[1] and sides[2] != sides[3]:      # hung from a wall above or below it
+                booths.append(cells)
     booth_pixels = set().union(*(group_pixels(group) for group in booths)) if booths else set()
 
     def top(x, y, d):
@@ -1371,9 +1395,504 @@ def theme_members(canvas, arena, seed):
     paint_text(canvas, 142, 71, "PRIVATE", yellow)
 
 
+def paint_edge(canvas, arena, top, face):
+    """The walls round the arena's edge, as paint_solid paints them"""
+    paint_solid(canvas, group_pixels(components(arena)[0]), top, face)
+
+
+def crossing_cells(arena, longest=6):
+    """The open cells of bridges and crossings: in a run of open cells, along a row or down a column, of at most
+    LONGEST, with a barrier at both its ends. Each (c, r): 'h' if the run is along a row (the way across it), 'v' if
+    down a column"""
+    found = {}
+    for horizontal in (True, False):
+        for a in range(ROWS):
+            b = 0
+            while b < COLS:
+                c, r = (b, a) if horizontal else (a, b)
+                if arena.wall(c, r) or arena.barrier(c, r):
+                    b += 1
+                    continue
+                end = b
+                while end < COLS and not (arena.wall(*((end, a) if horizontal else (a, end))) or
+                                          arena.barrier(*((end, a) if horizontal else (a, end)))):
+                    end += 1
+                before = (b - 1, a) if horizontal else (a, b - 1)
+                after = (end, a) if horizontal else (a, end)
+                if end - b <= longest and arena.barrier(*before) and arena.barrier(*after):
+                    for k in range(b, end):
+                        found[(k, a) if horizontal else (a, k)] = "h" if horizontal else "v"
+                b = end
+    return found
+
+
+def theme_checkpoint(canvas, arena, seed):
+    """A divided city by night: wet asphalt under street lamps, the road through the crossing marked out; the Wall,
+    its rounded top, graffiti on the West's side; the death strip, raked sand, tank traps and the wire; blocks of
+    flats either side, lit windows; the Allied hut and its sign; watchtowers and a searchlight"""
+    cyan, yellow, white = 1, 2, 3
+    rnd = random.Random(seed)
+    for y in range(SIZE):                            # asphalt, pools of lamplight
+        for x in range(SIZE):
+            if canvas.wall_at(x, y) or canvas.barrier_at(x, y):
+                continue
+            if noise(x, y, seed) < 0.03:
+                canvas.put(x, y, cyan)
+    lamps = [(24, 96), (24, 160), (100, 92), (100, 164), (180, 96), (230, 160), (230, 60), (40, 230), (40, 20)]
+    for lx, ly in lamps:
+        for y in range(ly - 16, ly + 17):
+            for x in range(lx - 16, lx + 17):
+                d = math.hypot(x - lx, y - ly)
+                if d < 16 and not canvas.wall_at(x, y) and not canvas.barrier_at(x, y) and \
+                        dots(x, y, int(7 - d * 0.42)):
+                    canvas.put(x, y, cyan)
+        canvas.rect(lx - 1, ly - 1, lx + 1, ly + 1, white)
+    for x in range(8, SIZE - 8):                     # the road through the crossing: its edges, the middle line
+        for y in (106, 149):
+            if not canvas.wall_at(x, y):
+                canvas.put(x, y, white)
+        if (x // 6) % 2 == 0 and not canvas.wall_at(x, 127):
+            canvas.put(x, 127, yellow)
+            canvas.put(x, 128, yellow)
+    for y in range(108, 148):                        # the line itself, across the crossing
+        if (y // 3) % 2 == 0:
+            canvas.put(136, y, white)
+            canvas.put(137, y, white)
+    paint_text(canvas, 110, 110, "STOP", white)
+    # The death strip: raked sand, the tank traps, and the wire along its eastern side
+    for x, y in barrier_pixels(arena):
+        canvas.put(x, y, yellow if (y % 4 == 0 and dots(x, y, 6)) or noise(x, y, seed + 2) < 0.06 else 0)
+        if x % CELL == 7 and (x // CELL) == 19:
+            canvas.put(x, y, cyan if y % 3 else white)
+    for cy in range(12, SIZE - 8, 22):
+        for cx in (144, 152):
+            cy2 = cy + (11 if cx == 152 else 0)
+            if canvas.barrier_at(cx, cy2):
+                for k in range(-3, 4):
+                    canvas.put(cx + k, cy2 + k, white)
+                    canvas.put(cx + k, cy2 - k, white)
+                canvas.put(cx + 1, cy2 + 4, 0)
+    # The Wall: concrete slabs, the rounded pipe along their top; graffiti on the West's side
+    wall = set()
+    for c, r in ((c, r) for r in range(ROWS) for c in (15, 16) if arena.wall(c, r) and 0 < r < ROWS - 1):
+        wall |= group_pixels({(c, r)})
+
+    def wall_top(x, y, d):
+        if x in (121, 134):
+            return white
+        if y % 10 == 0:
+            return 0
+        return white if dots(x, y, 9) else cyan
+
+    def wall_face(x, v):
+        return 0 if v == FACE - 1 else white
+    paint_solid(canvas, wall, wall_top, wall_face)
+    paint_edge(canvas, arena, lambda x, y, d: white if d == 1 else cyan if dots(x, y, 6) else 0,
+               lambda x, v: 0 if v == FACE - 1 else cyan)
+    for _ in range(40):
+        y = rnd.randrange(8, SIZE - 8)
+        if (120, y) in wall and (120, y + 3) in wall:
+            colour = rnd.choice((yellow, cyan, yellow))
+            for k in range(rnd.randrange(3, 7)):
+                canvas.put(120 + rnd.randrange(0, 3), y + k, colour)
+    # The blocks: flat roofs, rimmed, ventilators; lit windows down their south faces
+    blocks = [group for group in components(arena)[1:] if group & {(c, r) for c in range(4, 15) for r in range(ROWS)}
+              or group & {(c, r) for c in range(23, 30) for r in range(ROWS)}]
+    hut = {(8, 15), (9, 15), (8, 16), (9, 16)}
+    towers = [group for group in blocks if len(group) == 4 and group != hut]
+    for group in blocks:
+        if group == hut or group in towers:
+            continue
+        pixels = group_pixels(group) - wall
+
+        def roof(x, y, d):
+            if d == 1:
+                return white
+            if d == 2:
+                return 0
+            return cyan if (x % 12 == 6 and y % 12 in (5, 6)) else (cyan if dots(x, y, 3) else 0)
+
+        def front(x, v):
+            if v == FACE - 1:
+                return 0
+            return yellow if x % 5 in (1, 2) and v in (1, 2) and noise(x // 5, 0, seed + x // 40) < 0.5 else cyan
+        paint_solid(canvas, pixels, roof, front)
+    # The hut: white, sandbags round its foot, the sign before it
+    x0, y0 = 64, 120
+    canvas.rect(x0 - 2, y0 - 2, x0 + 17, y0 + 17, yellow)
+    for y in range(y0 - 2, y0 + 18):
+        for x in range(x0 - 2, x0 + 18):
+            if (x + y) % 3 == 0:
+                canvas.put(x, y, 0)
+    canvas.rect(x0, y0, x0 + 15, y0 + 15, white)
+    canvas.rect(x0 + 1, y0 + 1, x0 + 14, y0 + 14, cyan)
+    canvas.rect(x0 + 2, y0 + 2, x0 + 13, y0 + 13, white)
+    paint_text(canvas, x0 + 2, y0 + 5, "US", 0)
+    paint_text(canvas, 30, 86, "YOU ARE LEAVING", white)
+    paint_text(canvas, 30, 93, "THE WEST", white)
+    # The watchtowers: concrete, their cabins' windows all round, a searchlight across the strip
+    for group in towers:
+        left, top_, right, bottom = bounds(group)
+        x0, y0 = left * CELL, top_ * CELL
+        for y in range(y0, y0 + 16):
+            for x in range(x0, x0 + 16):
+                edge = min(x - x0, x0 + 15 - x, y - y0, y0 + 15 - y)
+                canvas.put(x, y, white if edge == 0 else cyan if edge == 1 and (x + y) % 3 else
+                           0 if edge == 1 else white if edge > 4 else 0)
+        sx, sy = x0 + 8, y0 + 8
+        tx, ty = 150, sy + (30 if top_ < 16 else -30)
+        length = math.hypot(tx - sx, ty - sy)
+        for y in range(SIZE):
+            for x in range(SIZE):
+                t = ((x - sx) * (tx - sx) + (y - sy) * (ty - sy)) / length ** 2
+                if not 0.18 < t < 1.1:
+                    continue
+                across = abs((x - sx) * (ty - sy) - (y - sy) * (tx - sx)) / length
+                if across < 1.5 + t * 9 and not canvas.wall_at(x, y) and dots(x, y, 5):
+                    canvas.put(x, y, white)
+    paint_shadows(canvas, 0, 6)
+
+
+def theme_havana(canvas, arena, seed):
+    """Havana in the sun: the old town's paving and its plaza, colonial blocks under red tiles round white patios;
+    the sea, the Malecón's wall along it; the fortress across the harbour mouth, its lighthouse and cannon; the
+    cigar factory and a warehouse on the south shore; old cars parked in the streets"""
+    blue, red, white = 1, 2, 3
+    rnd = random.Random(seed)
+    for y in range(SIZE):                            # paving: big flags, a few red specks of dust
+        for x in range(SIZE):
+            if canvas.wall_at(x, y) or canvas.barrier_at(x, y):
+                continue
+            if (x % 16 == 0 or y % 12 == 0) and dots(x, y, 4):
+                canvas.put(x, y, white)
+            elif noise(x, y, seed) < 0.006:
+                canvas.put(x, y, red)
+    for y in range(140, 190):                        # the plaza round the fountain: a pattern of tiles
+        for x in range(64, 120):
+            if not canvas.wall_at(x, y) and ((x // 8 + y // 8) % 2 == 0) and dots(x, y, 5):
+                canvas.put(x, y, white)
+    # The sea: deep blue, the swell in white, foam along the shores
+    for x, y in barrier_pixels(arena):
+        crest = smooth_noise(x, y * 2.5, 6.0, seed + 5) > 0.72 and smooth_noise(x, y, 18.0, seed + 6) > 0.45
+        canvas.put(x, y, white if crest and (x + y) % 2 == 0 else blue if dots(x, y, 14) else 0)
+    for x, y in barrier_pixels(arena):
+        for dx, dy in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+            nx, ny = x + dx, y + dy
+            if 0 < nx < SIZE - 1 and 0 < ny < SIZE - 1 and not canvas.barrier_at(nx, ny) and \
+                    not canvas.wall_at(nx, ny):
+                canvas.put(x, y, white)
+                if ny > y and y < 40:              # the Malecón's wall, a thick white kerb
+                    canvas.put(nx, ny, white)
+                    canvas.put(nx, ny + 1, red if (nx // 3) % 4 == 0 else white)
+    paint_text(canvas, 40, 40, "EL MALECON", red)
+    groups = components(arena)
+    fortress = {(c, r) for c in range(22, 30) for r in range(5, 13)}
+    for group in groups[1:]:
+        pixels = group_pixels(group)
+        left, top_, right, bottom = bounds(group)
+        if group <= fortress:
+            def stone(x, y, d):
+                if d == 1:
+                    return white if (x + y) % 4 else red
+                return white if (x // 4 + y // 3) % 2 == 0 and dots(x, y, 10) else 0
+
+            paint_solid(canvas, pixels, stone, lambda x, v: 0 if v == FACE - 1 else red if (x // 4) % 2 else white)
+            continue
+        if len(group) == 4 and top_ > 15 and right < 14:
+            cx, cy = (left + 1) * CELL, (top_ + 1) * CELL           # the fountain
+            for y in range(cy - 9, cy + 9):
+                for x in range(cx - 9, cx + 9):
+                    d = math.hypot(x - cx + 0.5, y - cy + 0.5)
+                    canvas.put(x, y, white if d > 6 else blue if d > 2 or (x + y) % 2 else white)
+            continue
+        industrial = top_ >= 25
+
+        def tiles(x, y, d):
+            if industrial:
+                return white if d == 1 else (blue if x % 3 == 0 else white if dots(x, y, 8) else 0)
+            if d == 1:
+                return 0
+            if d >= 6:                                          # the patio
+                return white if d > 7 else 0
+            return red if (y % 3 and (x + (y // 3) % 2 * 2) % 4) else (0 if dots(x, y, 8) else red)
+
+        def facade(x, v):
+            if v == FACE - 1:
+                return 0
+            return blue if x % 6 in (2, 3) and v in (1, 2) else white
+        paint_solid(canvas, pixels, tiles, facade)
+        if industrial and left > 15:
+            canvas.rect(left * CELL + 8, top_ * CELL + 2, left * CELL + 39, top_ * CELL + 10, white)
+            paint_text(canvas, left * CELL + 10, top_ * CELL + 4, "TABACOS", red)
+    paint_edge(canvas, arena, lambda x, y, d: white if d == 1 else red if (x // 3 + y // 3) % 2 else white,
+               lambda x, v: 0 if v == FACE - 1 else white)
+    # The lighthouse on the fortress's corner, the cannon at its embrasures
+    lx, ly = 30 * CELL - 4, 5 * CELL + 2
+    for y in range(ly - 6, ly + 7):
+        for x in range(lx - 6, lx + 7):
+            d = math.hypot(x - lx, y - ly)
+            if d < 6:
+                canvas.put(x, y, red if 2 < d < 4 else white)
+    for r in (7, 10):
+        canvas.rect(22 * CELL - 6, r * CELL + 3, 22 * CELL + 5, r * CELL + 4, 0)
+    # Old cars along the streets, in their own colours
+    for x, y in ((60, 92), (110, 112), (28, 140), (90, 216), (200, 240), (150, 214)):
+        if all(not canvas.wall_at(x + dx, y + dy) and not canvas.barrier_at(x + dx, y + dy)
+               for dx in range(-1, 12) for dy in range(-1, 7)):
+            colour = rnd.choice((red, blue, white))
+            canvas.rect(x, y + 1, x + 10, y + 4, colour)
+            canvas.rect(x + 3, y, x + 7, y + 5, colour)
+            canvas.rect(x + 4, y + 1, x + 6, y + 4, white if colour != white else blue)
+            for wx in (x + 1, x + 8):
+                canvas.put(wx, y, 0)
+                canvas.put(wx, y + 5, 0)
+    paint_shadows(canvas, red, 5)
+
+
+def theme_dmz(canvas, arena, seed):
+    """The Demilitarised Zone: rough grass either side; the zone itself bare earth, mines and their warning signs,
+    coils of wire along its edges, the demarcation line's posts down its middle; the truce huts astride the line,
+    corrugated roofs, a kerb of concrete between them; watchtowers and a bunker of sandbags each side"""
+    black, red, white = 1, 2, 3
+    rnd = random.Random(seed)
+    for y in range(SIZE):                            # the grass: tufts, darker patches
+        for x in range(SIZE):
+            if canvas.wall_at(x, y) or canvas.barrier_at(x, y):
+                continue
+            if smooth_noise(x, y, 12.0, seed) > 0.66 and dots(x, y, 2) or noise(x, y, seed + 1) < 0.025:
+                canvas.put(x, y, black)
+    zone = barrier_pixels(arena)
+    top_edge = min(y for _, y in zone)
+    bottom_edge = max(y for _, y in zone)
+    for x, y in zone:                                # the zone: raked earth, the wire along both edges
+        canvas.put(x, y, black if dots(x, y, 9) else (white if noise(x, y, seed + 2) < 0.03 else 0))
+        if y - top_edge < 4 or bottom_edge - y < 4:
+            v = (y - top_edge) if y - top_edge < 4 else bottom_edge - y
+            canvas.put(x, y, white if (x + v * 2) % 5 in (0, 1) and v in (0, 1, 2) else black)
+    middle = (top_edge + bottom_edge) // 2
+    for x in range(8, SIZE - 8, 12):                 # the line: its posts
+        if canvas.barrier_at(x, middle):
+            canvas.rect(x, middle - 2, x + 1, middle + 2, white)
+            canvas.put(x, middle - 3, red)
+    for _ in range(30):                              # mines' signs: red triangles
+        x, y = rnd.randrange(8, SIZE - 8), rnd.randrange(top_edge + 5, bottom_edge - 8)
+        if all(canvas.barrier_at(x + dx, y + dy) for dx in (-3, 3) for dy in (0, 4)) and abs(y - middle) > 4:
+            for k in range(4):
+                canvas.rect(x - k, y + k, x + k, y + k, red)
+            canvas.put(x, y + 2, white)
+    for group in components(arena)[1:]:
+        pixels = group_pixels(group)
+        left, top_, right, bottom = bounds(group)
+        if bottom - top_ >= 4:                        # the truce huts: corrugated roofs, the kerb under them
+            paint_solid(canvas, pixels, lambda x, y, d: black if d == 1 else (white if x % 3 else black),
+                        lambda x, v: black if v == FACE - 1 else (white if v % 2 else black))
+        elif len(group) == 4:                         # watchtowers
+            paint_solid(canvas, pixels, lambda x, y, d: white if d == 1 else red if d == 2 else
+                        (black if dots(x, y, 8) else white), lambda x, v: black)
+        else:                                         # bunkers: sandbags
+            paint_solid(canvas, pixels, lambda x, y, d: black if d == 1 or (y % 4 == 0) or
+                        (x + (y // 4) * 3) % 6 == 0 else white, lambda x, v: black if v % 2 else white)
+    for y in range(middle - 1, middle + 2):           # the kerb between the huts, the line itself
+        for x in range(13 * CELL + 2, 18 * CELL - 2):
+            canvas.put(x, y, white)
+    paint_text(canvas, 104, middle - 12, "MDL", white)
+    paint_edge(canvas, arena, lambda x, y, d: white if d == 1 else black if dots(x, y, 10) else 0,
+               lambda x, v: black)
+    paint_shadows(canvas, black, 5)
+
+
+def theme_archipelago(canvas, arena, seed):
+    """Camps on islands in a frozen sea: snow on the land, drifts and footprints; the sea dark, ice floes on it,
+    black rocks along the shores; bridges of planks; the barracks' long roofs under snow, their chimneys smoking;
+    the commandant's tower, a red star on it"""
+    blue, black, red = 1, 2, 3
+    rnd = random.Random(seed)
+    for y in range(SIZE):                            # snow: drifts in blue shadow
+        for x in range(SIZE):
+            if canvas.wall_at(x, y) or canvas.barrier_at(x, y):
+                continue
+            if smooth_noise(x, y, 10.0, seed) > 0.66 and dots(x, y, 3):
+                canvas.put(x, y, blue)
+    for _ in range(10):                              # footprints, wandering
+        x, y = rnd.randrange(16, SIZE - 16), rnd.randrange(16, SIZE - 16)
+        for step in range(40):
+            if not canvas.wall_at(x, y) and not canvas.barrier_at(x, y) and step % 3 == 0:
+                canvas.put(x + (step // 3) % 2 * 2, y, black)
+            x += rnd.choice((-1, 0, 1, 1))
+            y += rnd.choice((-1, 0, 1))
+    # The sea: dark water, ice floes, rocks where it meets the land
+    for x, y in barrier_pixels(arena):
+        floe = smooth_noise(x, y, 7.0, seed + 3) > 0.68
+        canvas.put(x, y, 0 if floe and not (x * 3 + y) % 11 == 0 else blue if dots(x, y, 12) else black)
+    for x, y in barrier_pixels(arena):
+        near = any(not canvas.barrier_at(x + dx, y + dy) and not canvas.wall_at(x + dx, y + dy)
+                   for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2)))
+        if near and noise(x, y, seed + 4) < 0.6:
+            canvas.put(x, y, black)
+    # The bridges: planks across the way over, rails along their sides
+    for (c, r), way in crossing_cells(arena).items():
+        for y in range(r * CELL, r * CELL + CELL):
+            for x in range(c * CELL, c * CELL + CELL):
+                across = x if way == "h" else y
+                canvas.put(x, y, black if across % 4 == 0 else (0 if dots(x, y, 13) else blue))
+    for (c, r), way in crossing_cells(arena).items():
+        for k in range(CELL):
+            if way == "h":
+                for y in (r * CELL, r * CELL + CELL - 1):
+                    if canvas.barrier_at(c * CELL + k, y + (-1 if y == r * CELL else 1)):
+                        canvas.put(c * CELL + k, y, red)
+            else:
+                for x in (c * CELL, c * CELL + CELL - 1):
+                    if canvas.barrier_at(x + (-1 if x == c * CELL else 1), r * CELL + k):
+                        canvas.put(x, r * CELL + k, red)
+    for group in components(arena)[1:]:
+        pixels = group_pixels(group)
+        left, top_, right, bottom = bounds(group)
+        if len(group) == 4 and 12 < left < 19:       # the commandant's tower
+            paint_solid(canvas, pixels, lambda x, y, d: black if d == 1 else red if d == 2 else 0,
+                        lambda x, v: black if v % 2 else red)
+            paint_star(canvas, (left + 1) * CELL, (top_ + 1) * CELL - 1, 6, red, red, black)
+            continue
+        paint_solid(canvas, pixels, lambda x, y, d: black if d == 1 else (0 if dots(x, y, 13) else blue)
+                    if y % 6 else black, lambda x, v: black if v == FACE - 1 else (red if x % 6 == 3 and
+                                                                                       v in (1, 2) else black))
+        cx = (left + right + 1) * CELL // 2          # a chimney, its smoke drifting east
+        cy = top_ * CELL + 4
+        canvas.rect(cx, cy, cx + 2, cy + 2, black)
+        for k in range(1, 14):
+            sx, sy = cx + 1 + k, cy - 1 - k // 3 + int(math.sin(k * 0.8) * 1.5)
+            if (sx + sy) % 2 == 0:
+                canvas.put(sx, sy, blue)
+    paint_edge(canvas, arena, lambda x, y, d: 0 if d == 1 else black if dots(x, y, 8) else blue,
+               lambda x, v: black)
+    paint_shadows(canvas, blue, 5)
+
+
+def theme_collective(canvas, arena, seed):
+    """The Collective, a collective farm at harvest: wheat in rows, a different way in each field, some cut to
+    stubble; the ditches, dark water and green reeds; plank crossings; the barn's red roof; the silo; haystacks; a
+    tractor at work"""
+    green, red, black = 1, 2, 3
+    for y in range(SIZE):                            # the fields: rows of wheat, each field its own way
+        for x in range(SIZE):
+            if canvas.wall_at(x, y) or canvas.barrier_at(x, y):
+                continue
+            field = (x // 128) + (y // 84) * 2
+            way = (x, y, x + y, x - y, y, x)[field % 6]
+            if smooth_noise(x, y, 30.0, seed + field) > 0.66:          # cut: stubble
+                if dots(x, y, 2):
+                    canvas.put(x, y, black)
+            elif way % 6 == 0 and dots(x, y, 7):
+                canvas.put(x, y, green if dots(x, y, 4) else black)
+            elif noise(x, y, seed) < 0.03:
+                canvas.put(x, y, red)                                    # poppies
+    # The ditches: dark water, reeds along their banks
+    for x, y in barrier_pixels(arena):
+        bank = any(not canvas.barrier_at(x + dx, y + dy) and not canvas.wall_at(x + dx, y + dy)
+                   for dx, dy in ((2, 0), (-2, 0), (0, 2), (0, -2)))
+        if bank:
+            canvas.put(x, y, green if noise(x, y, seed + 2) < 0.7 else black)
+        else:
+            canvas.put(x, y, black if not (dots(x, y, 2) and (x + y) % 7 == 0) else green)
+    for (c, r), way in crossing_cells(arena, longest=4).items():     # the crossings: earth, planked
+        for y in range(r * CELL, r * CELL + CELL):
+            for x in range(c * CELL, c * CELL + CELL):
+                across = x if way == "h" else y
+                canvas.put(x, y, black if across % 3 == 0 else (red if dots(x, y, 3) else 0))
+    for group in components(arena)[1:]:
+        pixels = group_pixels(group)
+        left, top_, right, bottom = bounds(group)
+        if len(group) == 4:                          # haystacks: round, combed, tied
+            cx, cy = (left + 1) * CELL, (top_ + 1) * CELL
+            for y in range(cy - 9, cy + 9):
+                for x in range(cx - 9, cx + 9):
+                    d = math.hypot(x - cx + 0.5, (y - cy + 0.5) * 1.1)
+                    if d < 8.5:
+                        canvas.put(x, y, black if d > 7.5 or (int(math.atan2(y - cy, x - cx) * 6) % 2 and
+                                                               dots(x, y, 5)) else 0)
+            canvas.rect(cx - 1, cy - 1, cx, cy, red)
+        elif right - left == bottom - top_:          # the silo
+            cx, cy = (left + right + 1) * CELL / 2, (top_ + bottom + 1) * CELL / 2
+            for y in range(top_ * CELL, (bottom + 1) * CELL):
+                for x in range(left * CELL, (right + 1) * CELL):
+                    d = math.hypot(x - cx + 0.5, y - cy + 0.5)
+                    if d < 12:
+                        canvas.put(x, y, black if d > 11 or abs(d - 7) < 0.6 else green if
+                                   (x - cx) + (y - cy) < -3 else green if dots(x, y, 9) else black)
+            paint_star(canvas, cx, cy, 4.5, red, red, red)
+        else:                                        # the barn: a red roof, its ridge, the doors on its face
+            paint_solid(canvas, pixels, lambda x, y, d: black if d == 1 or y == (top_ * CELL + bottom * CELL + 8)
+                        // 2 else (red if (x % 4) else black), lambda x, v: black if v == FACE - 1 or x % 10 in
+                        (0, 1) else red, face_height=6)
+    # A tractor at the edge of the cut, ploughing
+    tx, ty = 200, 196
+    canvas.sprite(tx, ty, ("..bb.....", ".brrrrr..", "bbrrrrrbb", "bbrrrrrbb", ".brrrrr..", "..bb....."),
+                  {"b": black, "r": red})
+    for k in range(1, 20):
+        canvas.put(tx - k, ty + 2, black)
+        canvas.put(tx - k, ty + 4, black)
+    paint_words(canvas, 10, 241, "СЛАВА ТРУДУ", red)
+    paint_edge(canvas, arena, lambda x, y, d: black if d == 1 else green if dots(x, y, 10) else 0,
+               lambda x, v: black)
+    paint_shadows(canvas, black, 4)
+
+
+def theme_metro(canvas, arena, seed):
+    """The Metro, a palace underground: marble floors in a pattern of stars and squares; the track pits, rails on
+    sleepers, the platforms' red edges; columns of marble, their capitals red; the escalators' well, its steps going
+    down; kiosks; the station's name on its walls"""
+    red, blue, black = 1, 2, 3
+    for y in range(SIZE):                            # marble: squares, veined, a border round each
+        for x in range(SIZE):
+            if canvas.wall_at(x, y) or canvas.barrier_at(x, y):
+                continue
+            u, v = x % 32, y % 32
+            if u in (0, 1) or v in (0, 1):
+                canvas.put(x, y, blue if (x + y) % 2 else 0)
+            elif abs(u - 16) + abs(v - 16) == 8:
+                canvas.put(x, y, red)
+            elif smooth_noise(x, y, 5.0, seed) > 0.78 and dots(x, y, 4):
+                canvas.put(x, y, blue)
+    # The track pits: dark, the sleepers, two rails each track; the platforms' edges red, dashed
+    pit = barrier_pixels(arena)
+    for x, y in pit:
+        canvas.put(x, y, black)
+    for x, y in pit:
+        top = min(yy for xx, yy in pit if xx == x and abs(yy - y) < 24)
+        v = y - top
+        if v in (6, 17):
+            canvas.put(x, y, 0)                      # rails, polished
+        elif 4 <= v <= 19 and x % 6 in (0, 1):
+            canvas.put(x, y, red if v not in (6, 17) else 0)
+        elif v in (0, 23):
+            canvas.put(x, y, red if (x // 4) % 2 else 0)
+    for group in components(arena)[1:]:
+        pixels = group_pixels(group)
+        left, top_, right, bottom = bounds(group)
+        if len(group) == 16:                         # the escalators' well
+            for x, y in pixels:
+                d = min(x - left * CELL, (right + 1) * CELL - 1 - x, y - top_ * CELL, (bottom + 1) * CELL - 1 - y)
+                canvas.put(x, y, red if d < 2 else black if d < 3 else
+                           (0 if (y + x // 10) % 4 == 0 else blue if x % 10 in (0, 9) else black))
+        elif top_ in (1, 29):                        # kiosks: red roofs, striped awnings
+            paint_solid(canvas, pixels, lambda x, y, d: black if d == 1 else red if (x // 2) % 2 else 0,
+                        lambda x, v: black if v == FACE - 1 else blue)
+        else:                                        # columns: marble, red capitals
+            paint_solid(canvas, pixels, lambda x, y, d: red if d <= 2 else (blue if dots(x, y, 7) else 0),
+                        lambda x, v: black if v == FACE - 1 else blue if x % 3 == 0 else 0)
+    paint_edge(canvas, arena, lambda x, y, d: red if d == 1 else blue if dots(x, y, 9) else black,
+               lambda x, v: black if v == FACE - 1 else red if v == 0 else 0)
+    for x0 in (40, 184):                              # the station's name, on the north and south walls
+        for y0 in (1, 249):
+            canvas.rect(x0 - 2, y0 - 1, x0 + 17, y0 + 5, black)
+            paint_words(canvas, x0 + 1, y0, "МИР", 0)
+    paint_shadows(canvas, blue, 4)
+
+
 THEMES = {"moon": theme_moon, "bloc": theme_bloc, "garden": theme_garden, "works": theme_works,
           "gauntlet": theme_gauntlet, "citadel": theme_citadel, "panopticon": theme_panopticon,
-          "members": theme_members}
+          "members": theme_members, "checkpoint": theme_checkpoint, "havana": theme_havana,
+          "dmz": theme_dmz, "archipelago": theme_archipelago, "collective": theme_collective, "metro": theme_metro}
 
 
 def draw(arena, theme, seed):
@@ -1455,7 +1974,8 @@ def unrun(data):
 
 
 def preview(pixels, arena):
-    """The picture as the screen shows it, at 512 by 512, the wall cells outlined and the starts marked"""
+    """The picture as the screen shows it, at 512 by 512, the wall cells outlined, the barriers' in dashes, and the
+    starts marked"""
     image = Image.new("RGB", (SIZE, SIZE))
     image.putdata([arena.colours[p] for p in pixels])
     image = image.resize((SIZE * 2, SIZE * 2), Image.NEAREST).convert("RGBA")
@@ -1471,6 +1991,15 @@ def preview(pixels, arena):
                         (x0, y0), (x1, y1) = line
                         pen.line(((c + x0) * unit, (r + y0) * unit, (c + x1) * unit, (r + y1) * unit),
                                  fill=(255, 255, 255, 220), width=1)
+            elif arena.barrier(c, r):
+                for dc, dr, line in ((0, -1, ((0, 0), (1, 0))), (0, 1, ((0, 1), (1, 1))),
+                                     (-1, 0, ((0, 0), (0, 1))), (1, 0, ((1, 0), (1, 1)))):
+                    if not arena.wall(c + dc, r + dr) and not arena.barrier(c + dc, r + dr):
+                        (x0, y0), (x1, y1) = line
+                        for i in range(0, unit, 4):
+                            a = ((c + x0) * unit + (x1 - x0) * i, (r + y0) * unit + (y1 - y0) * i)
+                            b = (a[0] + (x1 - x0) * 2, a[1] + (y1 - y0) * 2)
+                            pen.line((*a, *b), fill=(0, 255, 255, 230), width=1)
     for n, (x, y) in arena.starts.items():
         pen.ellipse((x * 2 - 16, y * 2 - 16, x * 2 + 16, y * 2 + 16), outline=(255, 255, 255, 200))
         pen.text((x * 2 - 3, y * 2 - 6), str(n), fill=(255, 255, 255, 255))

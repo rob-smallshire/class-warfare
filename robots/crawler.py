@@ -10,5 +10,5 @@ class Crawler(Robot):
             self.turning = 0
             self.speed = 3
         self.turret_turning = 6
-        if self.seen and self.seen[0][1] * self.seen[0][1] < 16:
+        if self.targets and self.targets[0][1] * self.targets[0][1] < 16:
             self.fire()

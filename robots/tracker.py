@@ -7,8 +7,8 @@ class Tracker(Robot):
     def think(self):
         if self.threatened():
             self.escape()
-        elif self.seen:
-            distance, bearing = self.seen[0]
+        elif self.targets:
+            distance, bearing = self.targets[0]
             # the turret, from the hull
             offset = ((self.turret - self.heading + 128) & 255) - 128
             self.turning = offset

@@ -1,0 +1,30 @@
+# The DMZ's music: two bugles, one each side of the line, calling and answering, a little out of tune with each
+# other; under them C minor, the strings shivering, a timpani and a distant snare; then the march, the bugles'
+# major arpeggios over chords that won't agree with them. Original.
+#
+#   A    the call, north then south: Cm, Ab, G
+#   B    the march: Ab F Ab G Eb F D C, the bugles over it
+#   then round
+
+piece dmz: tempo=80 steps=12 time=4/4 level=0
+voices: north south s1 s2 timp(fixed) sn(fixed) bd(fixed)
+
+pattern A:
+  north: @bugle pL1 v0 o4 g8. g16 o5 c4 e4 c4 | o4 g2. r4 | r1 | r1 | o5 c8. c16 e4 g4 e4 | c2. r4 | r1 | r1 |
+  south: @bugle pR1 v-3 k6 r1 | r1 | o4 g8. g16 o5 c4 e4 c4 | o4 g2. r4 | r1 | r1 | o5 e8. e16 g4 e4 c4 | o4 g1 |
+  s1: @trem pL2 v-8 o3 [c1 |]4 [a-1 |]2 [g1 |]2
+  s2: @trem pR2 v-8 o3 [g1 |]4 [e-1 |]2 [d1 |]2
+  timp: @timp pC v-2 o2 [c4 r4 r4 r4 |]4 [a-4 r4 r4 r4 |]2 [g4 r4 g4 r4 |]2
+  sn: @snare pR1 o4 v-16 r1 | r1 | r1 | [c16]12 v-10 c4 | v-16 r1 | r1 | r1 | [c16]12 v-8 c8 c8 |
+  bd: @bd pC o2 v-6 [c1 |]8
+
+pattern B:
+  north: @bugle pL1 v0 o5 c4. o4 g8 o5 c4 e4 | g2 e2 | c4. e8 g4 o6 c4 | o5 g1 | o5 e4. c8 e4 g4 | e2 c2 | o4 g4. g8 g4 o5 c4 | o5 c1 |
+  south: @bugle pR1 v-3 k6 r1 | o4 g2 r2 | r1 | o5 e1 | r1 | o4 g2 r2 | r1 | o4 g1 |
+  s1: @trem pL2 v-6 o3 a-1 | f1 | a-1 | g1 | e-1 | f1 | d1 | c1 |
+  s2: @trem pR2 v-6 o3 e-1 | c1 | e-1 | d1 | c1 | o2 a-1 | b1 | g1 |
+  timp: @timp pC v-2 o2 a-4 r4 a-4 r4 | f4 r4 f4 r4 | a-4 r4 a-4 r4 | g4 r4 g4 r4 | e-4 r4 e-4 r4 | f4 r4 f4 r4 | g4 g4 g4 g4 | c4 r4 r2 |
+  sn: @snare pR1 o4 [v-6 c8. v-14 c16 v-10 c8 v-14 c8 v-6 c8. v-14 c16 v-14 c16 c16 c16 c16 |]8
+  bd: @bd pC o2 v-2 [c4 r4 c4 r4 |]8
+
+order: A B | loop 1

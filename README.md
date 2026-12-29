@@ -12,8 +12,8 @@ it's on target:
 ```python
 class Tracker(Robot):
     def think(self):
-        if self.seen:
-            distance, bearing = self.seen[0]
+        if self.targets:
+            distance, bearing = self.targets[0]
             self.turret_turning = bearing
             if -4 <= bearing <= 4:
                 self.fire()
@@ -38,10 +38,12 @@ hard disc, and as a zip for an Econet file server. Each file's name has the vers
 |---|---|
 | `classwar-VERSION-1.ssd`, `-2.ssd`, `-3.ssd` | the game, on DFS floppies, for a 32016 at 6 MHz |
 | `classwar-VERSION-music.ssd` | the arenas' music, for a Music 5000: optional |
+| `classwar-VERSION-extras.ssd` | six extra arenas, with their music ([the gallery](docs/gallery.md)): optional |
 | `classwar-VERSION-source.ssd` | the game's source, `classwar-py`: optional |
 | `classwar-VERSION.adl` | the game and its music, on an ADFS floppy, for a 32016 at 8 or 10 MHz |
+| `classwar-VERSION-extras.adl` | the extra arenas, the same way |
 | `classwar-VERSION-source.adl` | the source, the same way |
-| `classwar-VERSION.zip` | everything, in a directory `ClassWar`, to unpack on a file server with SparkFS or SparkPlug: nothing to install |
+| `classwar-VERSION.zip` | everything, the extras too, in a directory `ClassWar`, to unpack on a file server with SparkFS or SparkPlug: nothing to install |
 | `classwar-VERSION.beebium-preset` | a whole machine for Beebium, with the game installed: nothing to install |
 
 From the DFS floppies, put disc 1 in drive 0 and, at the Panos prompt:
@@ -49,7 +51,7 @@ From the DFS floppies, put disc 1 in drive 0 and, at the Panos prompt:
     dfs::0.install
 
 which makes `adfs::0.$.ClassWar` (or another directory, with `-dir NAME`) and copies the disc's part there. Then put
-in each next disc and type the line the one before it gives; then the music's and the source's, if you want them, with
+in each next disc and type the line the one before it gives; then the music's, the extras' and the source's, if you want them, with
 `dfs::0.install` again. From the ADFS floppy, which Panos calls `adfs::4`:
 
     adfs::4.$.ClassWar.install
@@ -190,7 +192,7 @@ Panos takes words beginning with `-` as options of its own, so the game's option
 
 | Option | |
 |---|---|
-| `+a NAME` | the arena, by its file's name: `bloc`, `garden`, `works`, `moon`, `gauntlet`, `citadel`, `panopticon` or `members`. For a league or tournament, only that arena |
+| `+a NAME` | the arena, by its file's name: `bloc`, `garden`, `works`, `moon`, `gauntlet`, `citadel`, `panopticon`, `members`, or an extra's ([the gallery](docs/gallery.md) has them all). For a league or tournament, only that arena |
 | `+m M:SS` | the time a round has, 3:00 by default; `+m 2` is 2 minutes |
 | `+t N` | the most ticks a round has, 3000 by default |
 | `+s N` | the random seed: where the robots start, and the order of turns |
@@ -226,9 +228,9 @@ tick after tick, until it changes them.
 |---|---|
 | `self.x`, `self.y` | where it is, in pixels: 0 to 255 from the left and from the top |
 | `self.heading`, `self.turret` | the ways its hull and its turret face, in 256ths of a turn: 0 east, 64 north |
-| `self.seen` | the robots in its radar, nearest first, each `(distance, bearing)`, bearing from the turret, positive to the left |
+| `self.targets` | the robots in its radar, nearest first, each `(distance, bearing)`, bearing from the turret, positive to the left |
 | `self.health`, `self.gun` | its health, from 100, and ticks until its gun can fire again |
-| `self.ahead`, `self.bumped`, `self.hurt` | how far it can drive before a wall; whether it ran into something, or was hit, since its last turn |
+| `self.ahead`, `self.bumped`, `self.hurt` | how far it can drive before a wall or a barrier; whether it ran into something, or was hit, since its last turn |
 | `self.tick`, `self.warning` | the tick it is; the Ministry's warning, or `None` |
 
 | Its orders | |
@@ -250,6 +252,7 @@ time, so a robot that thinks twice as long gets half as many turns.
 
 ## More
 
+- [docs/gallery.md](docs/gallery.md): a gallery of the arenas, the standard eight and the six extras.
 - [docs/arenas.md](docs/arenas.md): the arenas, how to make one, and their music.
 - [docs/development.md](docs/development.md): how the game is built, tested and put on a disc.
 - [docs/sprites.md](docs/sprites.md): how the BBC Micro draws the tanks.

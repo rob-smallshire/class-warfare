@@ -166,7 +166,8 @@ class Robot:
         self.turning = 8 if self.ahead < 20 or self.bumped else 0
 
     def wall(self, x, y):
-        """Whether there is a wall at the pixel (x, y) of the arena."""
+        """Whether a tank can't drive to the pixel (x, y) of the arena: a wall is there, or a barrier, which the
+        radar sees over and shells fly over."""
         c = x // CELL
         r = y // CELL
         return not (0 <= c < COLS and 0 <= r < ROWS) or self._game.walls[r * COLS + c] != 0
@@ -215,14 +216,14 @@ def since(start):
     return (centiseconds() - start) & 0xFFFFFF
 
 
-GRID = "#. 123456"               # the characters of an arena's rows
+GRID = "#~. 123456"              # the characters of an arena's rows
 
 
 class Arena:
     """An arena, from its file, such as arenas.bloc-arn on Panos or arenas/bloc.arn elsewhere: lines of notes;
     'name' and words, for the scores' side; 'palette' and the four colours it uses (0 to 7, as VDU 19), the floor's
-    first; and 32 rows of 32 cells, # a wall, . or a space open, 1 to 6 where robots start, their middles at the
-    cell's middle. A round uses the first starts, as many as it has robots, one more if that is odd, and gives them
+    first; and 32 rows of 32 cells, # a wall, ~ a barrier (water, wire: a tank can't cross it, but shells and the
+    radar pass over it), . or a space open, 1 to 6 where robots start, their middles at the cell's middle. A round uses the first starts, as many as it has robots, one more if that is odd, and gives them
     out at random: in pairs a half turn apart (1 and 2, 3 and 4, 5 and 6) starting is fair; or an arena can be unfair,
     its first starts the best placed. The cells round the edge must be walls. Its picture, if it has one, is the file
     of the same name with type art: see tools/make-arena.py."""
@@ -264,7 +265,8 @@ class Arena:
                 break
             self.starts.append(((i % COLS) * CELL + CELL // 2, (i // COLS) * CELL + CELL // 2))
             grid = grid.replace(digit, ".")
-        self.walls = grid.replace(".", "\0").replace(" ", "\0").encode()    # not 0 for a wall
+        # 1 for a wall, 2 for a barrier, 0 open, as cwengine.reset takes them
+        self.walls = grid.replace(".", "\0").replace(" ", "\0").replace("#", "\1").replace("~", "\2").encode()
         self.picture_filename = filename[:-3] + "art"
         self.music_filename = filename[:-3] + "mus"
 
@@ -326,7 +328,7 @@ class Game:
     def think(self, body):
         robot = body.robot
         (robot.x, robot.y, robot.heading, robot.turret, robot.health, robot.gun, robot.bumped, robot.hurt,
-         robot.ahead, robot.seen, robot.warning) = cwengine.sense(body.index)
+         robot.ahead, robot.targets, robot.warning) = cwengine.sense(body.index)
         robot.tick = self.tick
         robot._fire = False
         body.turns += 1
