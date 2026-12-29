@@ -35,10 +35,18 @@ COLOUR_BYTES = (0x00, 0x0F, 0xF0, 0xFF)
 DESIGNS = list(shapes.DESIGNS.values())
 
 
-class Memory:
-    """The host's memory: shadow RAM at &3000-&7FFF for code at &A000-&AFFF, and the User VIA's timer 2"""
+MODELS = ("B+", "Master 128", "Integra-B")      # as host/sprites.asm's init numbers them
+FONT_PAGES = (0xC0, 0xB0, 0xC0)                 # where each finds the font: the MOS's, or the Master's copy
 
-    def __init__(self):
+
+class Memory:
+    """The host's memory: the screen at &3000-&7FFF as MODEL's code reaches it, and the User VIA's timer 2. shadow
+    is the screen, and main the rest: on the B+ the screen is reached by code at &A000-&AFFF; on the Master by
+    ACCCON's X, bit 2; on the Integra-B by ROMSEL's MEMSEL, bit 7 (where the screen is main memory, and what a
+    program sees there otherwise the shadow memory: only the names differ)"""
+
+    def __init__(self, model=0):
+        self.model = model
         self.main = bytearray(0x10000)
         self.shadow = bytearray(0x5000)
         self.chip = []                  # the bytes written to the sound chip: the slow bus's, as its enable goes low
@@ -46,7 +54,17 @@ class Memory:
         self.timer_start = 0
 
     def is_shadow(self, address):
-        return 0x3000 <= address < 0x8000 and 0xA000 <= self.mpu.pc < 0xB000
+        if not 0x3000 <= address < 0x8000:
+            return False
+        if self.model == 1:
+            return bool(self.main[0xFE34] & 4)
+        if self.model == 2:
+            return bool(self.main[0xFE30] & 0x80)
+        return 0xA000 <= self.mpu.pc < 0xB000
+
+    def switches(self):
+        """What switches the screen in: ACCCON, and ROMSEL and the MOS's copy of it"""
+        return self.main[0xFE34], self.main[0xFE30], self.main[0xF4]
 
     def timer(self):
         return (0xFFFF - (self.mpu.processorCycles - self.timer_start) // 2) & 0xFFFF
@@ -93,8 +111,9 @@ def assemble():
 
 
 class Host:
-    def __init__(self):
-        self.memory = Memory()
+    def __init__(self, model=0):
+        self.model = model
+        self.memory = Memory(model)
         self.mpu = MPU(memory=self.memory)
         self.memory.mpu = self.mpu
         code, self.labels = assemble()
@@ -111,6 +130,7 @@ class Host:
         self.memory.main[0xFFF4] = 0x60
         self.os_calls = []
         self.next_field = 0
+        self.switches_changed = 0     # calls that left the screen switched otherwise than they found it
 
     def call(self, address, parameters=()):
         for i, value in enumerate(parameters):
@@ -119,12 +139,14 @@ class Host:
         self.mpu.pc = STUB
         self.mpu.sp = 0xFF
         start = self.mpu.processorCycles
+        switches = self.memory.switches()
         while self.mpu.pc != STUB + 3:
             if self.mpu.pc in (0xFFF1, 0xFFF4):
                 block = self.mpu.x | self.mpu.y << 8
                 self.os_calls.append(("OSWORD" if self.mpu.pc == 0xFFF1 else "OSBYTE", self.mpu.a,
                                       bytes(self.memory.main[block:block + 14]) if self.mpu.pc == 0xFFF1 else None))
             self.mpu.step()
+        self.switches_changed += self.memory.switches() != switches
         return self.mpu.processorCycles - start
 
     def field(self):
@@ -166,7 +188,16 @@ def expected_screen(background, tanks):
 
 
 def main():
-    host = Host()
+    failures = 0
+    for model in range(len(MODELS)):
+        print(f"--- {MODELS[model]}")
+        failures += test(model)
+    print(f"{'FAIL' if failures else 'ok'}: {failures} failures")
+    return 1 if failures else 0
+
+
+def test(model):
+    host = Host(model)
     failures = 0
 
     def check(good, what):
@@ -178,7 +209,7 @@ def main():
     background = bytearray((i * 37 + (i >> 9)) & 0xFF if (i // 640) % 4 == 0 else COLOUR_BYTES[(i // 2560) % 4]
                            for i in range(0x5000))
     host.memory.shadow[:] = background
-    host.call(CALL_INIT)
+    host.call(CALL_INIT, [model, FONT_PAGES[model]])
     tanks = {}
     for t in range(6):
         ink, contrast = 1 + t % 3, 0
@@ -256,7 +287,7 @@ def main():
     # The scores: health bars, an x for a tank that is out, and the clock, MMmSSs, counted down by the fields, 50 a
     # second, and drawn at each tick, in a made-up font in place of the MOS's at &C000
     font = bytes((c * 37 + r * 11) & 0xFF for c in range(96) for r in range(8))
-    host.memory.main[0xC000:0xC000 + len(font)] = font
+    host.memory.main[FONT_PAGES[model] << 8:(FONT_PAGES[model] << 8) + len(font)] = font
 
     def line_address(y):
         return 0x3000 + (y >> 3) * 640 + (y & 7)
@@ -426,7 +457,7 @@ def main():
         return out + [0xFF]
 
     chip.clear()
-    host.call(CALL_INIT)
+    host.call(CALL_INIT, [model, FONT_PAGES[model]])
     check({0xFF, 0x9F, 0xBF, 0xDF} <= set(chip), "init silences the chip")
     for sound, label, speed in ((0, "fx_shot", 1), (1, "fx_hit", 2), (2, "fx_boom", 3)):
         chip.clear()
@@ -607,8 +638,9 @@ def main():
     check(wrong == 0, f"a picture of {len(operations)} bytes of operations, in {count} calls: in the shadow screen "
           f"({wrong} bytes differ)")
     check(bytes(host.memory.main[0x3000:0x8000]) == main_before, "and the main memory under it untouched")
-    print(f"{'FAIL' if failures else 'ok'}: {failures} failures")
-    return 1 if failures else 0
+    check(host.switches_changed == 0, f"every call leaves the screen switched as it found it "
+          f"({host.switches_changed} did not)")
+    return failures
 
 
 if __name__ == "__main__":

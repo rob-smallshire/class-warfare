@@ -4,8 +4,8 @@
 #define SPRITES_CODE_H
 
 #define SPRITES_CODE_BASE 0x8000
-#define SPRITES_CODE_LENGTH 10872
+#define SPRITES_CODE_LENGTH 11125
 
-extern const unsigned char sprites_code[10872];
+extern const unsigned char sprites_code[11125];
 
 #endif

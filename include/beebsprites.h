@@ -1,9 +1,10 @@
 /* Class Warfare's tanks: up to six tanks, each a hull and a turret turning apart to any of 64 angles, and bullets,
- * drawn by the host on the shadow MODE 1 screen of a B+.
+ * drawn by the host on the shadow MODE 1 screen of a B+, a Master 128, or a Model B with the Integra-B board.
  *
- * The drawing code runs in the B+'s private RAM, whose code at &A000-&AFFF is the only code, besides the MOS's, that
- * reaches the shadow screen; the tanks' shapes (src/tank_shapes.c, made by tools/tank-shapes.py) go in the host's
- * main memory at &3000, free while the shadow screen is shown. Put the host in MODE 129 (VDU 22,129) before bs_open,
+ * On the B+ the drawing code runs in its private RAM, whose code at &A000-&AFFF is the only code, besides the MOS's,
+ * that reaches the shadow screen. On the Master and the Integra-B it runs in a sideways RAM bank, and switches the
+ * screen in and out itself (host/sprites.asm). The tanks' shapes (src/tank_shapes.c, made by tools/tank-shapes.py)
+ * go in the host's memory at &3000, free while the shadow screen is shown. Put the host in MODE 129 (VDU 22,129) before bs_open,
  * and call bs_screen again after anything that moves the screen: a change of mode, or text scrolling the whole
  * screen (a text window, VDU 28, scrolls in software and leaves the rest alone). A change to a mode that isn't a
  * shadow mode overwrites the shapes: call bs_open again after coming back.
@@ -27,9 +28,15 @@
 
 #include "beebhost.h"
 
-#define BS_ENOPRIVATE -10   /* no private RAM: this isn't a B+ */
+#define BS_ENOSHADOW -10    /* not a B+, a Master 128 or a Model B with the Integra-B: no shadow screen */
 #define BS_ERANGE -11       /* a tank, bullet, design, angle, colour or place out of range */
 #define BS_ENOBANK -12      /* no sideways RAM bank free for the music */
+#define BS_ENOROOM -13      /* on the Master or the Integra-B, no sideways RAM bank free for the drawing code */
+#define BS_ENOFONT -14      /* on the Master, its font not where MOS 3.20 and 3.50 keep it */
+
+#define BS_MODEL_BPLUS 0     /* bs_model's answers */
+#define BS_MODEL_MASTER 1
+#define BS_MODEL_INTEGRA 2
 
 #define BS_SPRITES 6         /* the tanks */
 #define BS_DESIGNS 2
@@ -66,8 +73,11 @@ struct bs_status {
     long clock;             /* the host's clock, in centiseconds, at the moment of the counts (low 32 bits) */
 };
 
-/* Put the drawing code in the private RAM, and the shapes in main memory, and set up for the screen as it is now.
- * 0, or a negative code. */
+/* The host's model, BS_MODEL_..., which decides where the drawing code goes; or a negative code. */
+int bs_model(void);
+
+/* Put the drawing code in the host (see bs_model), and the shapes in main memory, and set up for the screen as it
+ * is now. 0, or a negative code. */
 int bs_open(void);
 
 /* Set up for the screen as it is now, and forget the tanks drawn: call after the screen has moved, or been

@@ -25,10 +25,12 @@ class Tracker(Robot):
 
 You need:
 
-- a BBC Micro B+ with a 32016 second processor, running Panos 1.4, and a SCSI hard disc; or
-- an emulator, such as [Beebium](https://github.com/rob-smallshire/beebium), set up as that machine.
+- a BBC Micro with shadow screen memory: a B+, a Master 128, or a Model B with the Integra-B board;
+- a 32016 second processor, running Panos 1.4, and a SCSI hard disc; or
+- an emulator, such as [Beebium](https://github.com/rob-smallshire/beebium), set up as one of those machines.
 
-With a Music 5000 and a sideways RAM bank free (a B+ 128K has them), each arena has its own music. Without them the
+On the Master and the Integra-B the game needs a sideways RAM bank free for its drawing; both have four. With a
+Music 5000 and another sideways RAM bank free (a B+ 128K has them), each arena has its own music. Without them the
 game is the same, with its sound effects. So far the game has run only in emulation, never on real hardware.
 
 The [releases](https://github.com/rob-smallshire/class-warfare/releases) have the game on floppies, to install on a
@@ -44,7 +46,9 @@ hard disc, and as a zip for an Econet file server. Each file's name has the vers
 | `classwar-VERSION-extras.adl` | the extra arenas, the same way |
 | `classwar-VERSION-source.adl` | the source, the same way |
 | `classwar-VERSION.zip` | everything, the extras too, in a directory `ClassWar`, to unpack on a file server with SparkFS or SparkPlug: nothing to install |
-| `classwar-VERSION.beebium-preset` | a whole machine for Beebium, with the game installed: nothing to install |
+| `classwar-VERSION.beebium-preset` | a whole machine for Beebium, a B+, with the game installed: nothing to install |
+| `classwar-VERSION-master.beebium-preset` | the same, as a Master 128 |
+| `classwar-VERSION-integra-b.beebium-preset` | the same, as a Model B with the Integra-B |
 
 From the DFS floppies, put disc 1 in drive 0 and, at the Panos prompt:
 
@@ -63,6 +67,11 @@ The Beebium preset is a 128K B+ with the Large 32016 Second Processor (10 MHz, 4
 disc with Panos and the game. The Panos is Daniel's [Panos 1.4f1](https://github.com/drdpj/panos-modula2-fixed),
 Acorn's with 86 of its faults fixed. It starts Panos by itself, in the game's directory, so all there is to type is
 `classwar`. Import it into Beebium with its File > Import Presets... menu.
+
+The Master 128's and the Integra-B's presets are the same machine and disc otherwise. The Master keeps its start-up
+settings in its CMOS memory, which a preset can't set: type `*CONFIGURE HARD` and press SHIFT+BREAK to start Panos.
+A machine saved in Beebium keeps the setting, and then SHIFT+BREAK is enough. On the Integra-B, press SHIFT+BREAK to
+start Panos.
 
 To make a hard disc image of your own, with Panos and the game as you build it, see `tools/make-disc.py`
 ([docs/development.md](docs/development.md)).

@@ -13,7 +13,9 @@ floppies (1.40, for the 6 MHz board, has no floppy driver): the game's ADFS flop
 adfs::4, and its install, the extras', the source's, and the game played on the hard disc. The zip is not tried,
 as Beebium has no file server set up for Panos. The preset and the harness are panos-micropython's (PANOS_MICROPYTHON_DIRPATH).
 
-Last, the game's own Beebium preset: it must start Panos 1.4f1 by itself, in the game's directory, and play.
+Last, the game's own Beebium presets: the B+'s must start Panos 1.4f1 by itself, in the game's directory, and play;
+the Master's, once its CMOS says HARD, and the Integra-B's, each started with SHIFT+BREAK, must give the version and
+play a round.
 """
 
 import argparse
@@ -46,7 +48,8 @@ def main():
     parser.add_argument("--work", type=Path, default=GAME_DIRPATH / "build" / "check-dist")
     parser.add_argument("--speed", default="50")
     parser.add_argument("--adfs-only", action="store_true", help="only the ADFS floppies, on the 10 MHz board")
-    parser.add_argument("--preset-only", action="store_true", help="only the Beebium preset")
+    parser.add_argument("--preset-only", action="store_true", help="only the Beebium presets")
+    parser.add_argument("--bplus-only", action="store_true", help="not the Master's or the Integra-B's presets")
     arguments = parser.parse_args()
     panos_test = load("panos_test", MICROPYTHON_DIRPATH / "tools" / "panos-test.py")
     version = re.search(r'^VERSION = "([0-9.]+)"', (GAME_DIRPATH / "cwcommon.py").read_text(), re.MULTILINE).group(1)
@@ -64,18 +67,29 @@ def main():
         sys.exit(f"check-dist: no {stem}-N.ssd in dist: run tools/make-dist.py")
     failures = 0
 
-    def booted(preset_filepath):
-        """The game's preset, as it starts: nothing typed until Panos says how to play"""
+    def booted(preset_filepath, model="model-b-plus-128k", starting=(), body=None):
+        """The game's preset, as it starts: STARTING typed at the BBC's own prompt (SHIFT+BREAK pressed for
+        "SHIFT+BREAK"), then nothing until Panos says how to play; then BODY, or play"""
         nonlocal failures
-        machine_dirpath = work_dirpath / "preset"
+        machine_dirpath = work_dirpath / f"preset-{model}"
         (machine_dirpath / "console").mkdir(parents=True)
         os.environ["BEEBIUM_CONSOLE_DIRPATH"] = str(machine_dirpath / "console")
         from beebium.console.session import Console
-        console = Console.launch("check-dist-preset", preset=str(preset_filepath), model="model-b-plus-128k",
+        console = Console.launch(f"check-dist-{model}", preset=str(preset_filepath), model=model,
                                  server_args=["--speed", arguments.speed])
         panos = panos_test.Panos(machine_dirpath, arguments.speed)
         panos.console = console
         try:
+            if starting:
+                started = time.time()
+                while not console.screen().rstrip().endswith(("*", ">")) and time.time() - started < 120:
+                    time.sleep(1)
+            for line in starting:
+                if line == "SHIFT+BREAK":
+                    console._bbc.keyboard.shift_break()
+                else:
+                    console._bbc.keyboard.type(line + "\r")
+                    time.sleep(2)
             started = time.time()
             while "To play, type: classwar" not in console.screen() and time.time() - started < 600:
                 time.sleep(2)
@@ -93,9 +107,15 @@ def main():
                     sys.exit("check-dist: no prompt")
                 return text.replace("\r", "")
 
-            play(step)
+            (body or play)(step)
         finally:
             panos.stop()
+
+    def played(step):
+        """On the other machines: the version, and a round"""
+        step(f"set dir {DIRECTORY}")
+        expect(step("micropy classwar-mpy +V"), f"Class Warfare {version}", "the version")
+        expect(step(ROUND, timeout=3600), ", seed 1:", "a round")
 
     def machine(preset, body):
         """Start PRESET on a fresh copy of its hard disc, start Panos, and run BODY."""
@@ -174,6 +194,10 @@ def main():
     if not arguments.preset_only:
         machine(LARGE_PRESET, adfs_floppies)
     booted(work_dirpath / f"{stem}.beebium-preset")
+    if not arguments.bplus_only:
+        booted(work_dirpath / f"{stem}-master.beebium-preset", "master-128", ["*CONFIGURE HARD", "SHIFT+BREAK"],
+               played)
+        booted(work_dirpath / f"{stem}-integra-b.beebium-preset", "model-b-integra-b", ["SHIFT+BREAK"], played)
     print("check-dist: all as expected" if failures == 0 else f"check-dist: {failures} failed")
     sys.exit(1 if failures else 0)
 

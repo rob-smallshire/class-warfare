@@ -3,10 +3,11 @@
 How the game is made, built and tested. To play it, or to write robots, see the [README](../README.md).
 
 The game runs on the BBC Micro's 32016 second processor, in
-[MicroPython for Acorn Panos](https://github.com/rob-smallshire/panos-micropython). The BBC Micro itself, a B+,
-draws the battle at 25 frames a second with the game's own sprite code. It moves each robot smoothly between the
-places the game sends it a few times a second, and it makes the sounds, writing the sound chip itself: the shots,
-hits and explosions the game tells it of, the Ministry's siren, and the time running out. The sprite code reaches
+[MicroPython for Acorn Panos](https://github.com/rob-smallshire/panos-micropython). The BBC Micro itself, a B+, a
+Master 128 or a Model B with the Integra-B, draws the battle at 25 frames a second with the game's own sprite code.
+It moves each robot smoothly between the places the game sends it a few times a second, and it makes the sounds,
+writing the sound chip itself: the shots, hits and explosions the game tells it of, the Ministry's siren, and the
+time running out. The sprite code reaches
 the host through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host).
 
 Nothing here has run on real hardware: only in emulation, in [Beebium](https://github.com/rob-smallshire/beebium).

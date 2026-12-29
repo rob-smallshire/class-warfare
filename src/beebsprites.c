@@ -39,6 +39,22 @@
 #define SCREEN_LOW 0x3000   /* MODE 1's screen, &3000-&7FFF */
 #define SCREEN_HIGH 0x8000
 
+/* The host's models, as host/sprites.asm's init takes them */
+#define MODEL_BPLUS BS_MODEL_BPLUS
+#define MODEL_MASTER BS_MODEL_MASTER
+#define MODEL_INTEGRA BS_MODEL_INTEGRA
+#define OSBYTE_VERSION 0    /* OSBYTE 0 with X not 0: the MOS's version in X */
+#define MOS_MASTER 3        /* 3, MOS 3.20 or 3.50, the Master 128; 4, MOS 4.00, the Master Econet Terminal */
+#define ROM_TITLE 0x8009
+#define MOS_FONT_PAGE 0xC0  /* the MOS's font, at &C000 */
+#define FONT_LENGTH 768     /* characters 32 to 127, 8 bytes each */
+#define FONT_COPY 0xB000    /* on the Master, the copy of the font, in the code's bank, after the code */
+#define MASTER_FONT_BANK 15 /* where MOS 3.20 and 3.50 keep it: in the Terminal ROM */
+#define MASTER_FONT 0xB900
+#define FONT_A 0x108        /* in the font, the letter A: 8 * ('A' - 32) */
+
+static int model = -1;                          /* -1 not looked for yet */
+static int code_bank;                           /* where the drawing code goes: a ROMSEL value */
 static int open_now;
 static int started;
 static int music_bank = -2;                    /* -2 not looked for yet; -1 none */
@@ -51,29 +67,111 @@ static unsigned table(int offset) {
     return sprites_code[offset] | sprites_code[offset + 1] << 8;
 }
 
-int bs_open(void) {
-    long banks;
-    int status;
-    unsigned char none[1];
+/* Whether BANK holds IBOS, the Integra-B's ROM */
+static int is_ibos(int bank) {
+    unsigned char title[5];
+    if (bh_bank_has_rom(bank) != 1 || bh_read_bank(bank, ROM_TITLE, title, 5) != 0) {
+        return 0;
+    }
+    return memcmp(title, "IBOS", 5) == 0;
+}
 
-    if (open_now) {
+/* The host's model, and the bank for the drawing code: on the B+, its private RAM, whose code at &A000-&AFFF
+ * reaches the shadow screen; on the Master 128 and on a Model B with the Integra-B, the lowest sideways RAM bank
+ * that holds no ROM. (The Master's private RAM is only 4 KB; the Integra-B's is IBOS's.) The Integra-B is known
+ * by IBOS, before the MOS's version, which IBOS can set to another model's. 0, or a negative code. */
+static int choose_host(void) {
+    long banks;
+    int bank, version, status;
+
+    if (model >= 0) {
         return 0;
     }
     banks = bh_ram_banks();
     if (banks < 0) {
         return (int)banks;
     }
-    if (!(banks & BH_PRIVATE_RAM)) {
-        return BS_ENOPRIVATE;
+    for (bank = 15; bank >= 0 && model < 0; bank--) {
+        if (is_ibos(bank)) {
+            model = MODEL_INTEGRA;
+        }
+    }
+    if (model < 0) {
+        status = bh_osbyte(OSBYTE_VERSION, 1, 0, &version, 0, 0);
+        if (status < 0) {
+            return status;
+        }
+        if (version == MOS_MASTER || version == MOS_MASTER + 1) {
+            model = MODEL_MASTER;
+        } else if (banks & BH_PRIVATE_RAM) {
+            model = MODEL_BPLUS;
+        } else {
+            return BS_ENOSHADOW;
+        }
+    }
+    if (model == MODEL_BPLUS) {
+        code_bank = BH_BANK_PRIVATE;
+        return 0;
+    }
+    for (bank = 0; bank < 16; bank++) {
+        if ((banks & (1L << bank)) && bh_bank_has_rom(bank) == 0) {
+            code_bank = bank;
+            return 0;
+        }
+    }
+    model = -1;
+    return BS_ENOROOM;
+}
+
+/* The page of the font for the scores and the clock: the MOS's, or on the Master a copy of it in the code's bank */
+static int font_page(void) {
+    unsigned char font[FONT_LENGTH];
+    static const unsigned char letter_a[8] = { 0x3c, 0x66, 0x66, 0x7e, 0x66, 0x66, 0x66, 0x00 };
+    int status;
+
+    if (model != MODEL_MASTER) {
+        return MOS_FONT_PAGE;
+    }
+    status = bh_read_bank(MASTER_FONT_BANK, MASTER_FONT, font, FONT_LENGTH);
+    if (status < 0) {
+        return status;
+    }
+    if (memcmp(font + FONT_A, letter_a, 8) != 0) {
+        return BS_ENOFONT;
+    }
+    status = bh_write_bank(code_bank, FONT_COPY, font, FONT_LENGTH);
+    return status < 0 ? status : FONT_COPY >> 8;
+}
+
+int bs_model(void) {
+    int status = choose_host();
+    return status < 0 ? status : model;
+}
+
+int bs_open(void) {
+    int status;
+    unsigned char init[2];
+
+    if (open_now) {
+        return 0;
+    }
+    status = choose_host();
+    if (status < 0) {
+        return status;
     }
     line_lo_address = table(TABLES);
     line_hi_address = table(TABLES + 2);
-    status = bh_write_bank(BH_BANK_PRIVATE, CODE, sprites_code, SPRITES_CODE_LENGTH);
+    status = bh_write_bank(code_bank, CODE, sprites_code, SPRITES_CODE_LENGTH);
     if (status == 0) {
         status = bh_write(TANK_SHAPES_BASE, tank_shapes, TANK_SHAPES_LENGTH);
     }
     if (status == 0) {
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_INIT, none, 0, 0);
+        status = font_page();
+    }
+    if (status >= 0) {
+        init[0] = model;
+        init[1] = status;
+        status = bh_call_bank(code_bank, CALL_INIT, init, 2, 0);
     }
     if (status == 0) {
         open_now = 1;
@@ -96,9 +194,9 @@ int bs_screen(void) {
         low[y] = address & 0xff;
         high[y] = address >> 8;
     }
-    status = bh_write_bank(BH_BANK_PRIVATE, line_lo_address, low, 256);
+    status = bh_write_bank(code_bank, line_lo_address, low, 256);
     if (status == 0) {
-        status = bh_write_bank(BH_BANK_PRIVATE, line_hi_address, high, 256);
+        status = bh_write_bank(code_bank, line_hi_address, high, 256);
     }
     if (status == 0) {
         status = bs_forget();
@@ -108,7 +206,7 @@ int bs_screen(void) {
 
 int bs_forget(void) {
     unsigned char none[1];
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_FORGET, none, 0, 0);
+    return bh_call_bank(code_bank, CALL_FORGET, none, 0, 0);
 }
 
 int bs_tank(int tank, int design, int ink, int contrast) {
@@ -121,7 +219,7 @@ int bs_tank(int tank, int design, int ink, int contrast) {
     p[1] = design;
     p[2] = colour_bytes[ink];
     p[3] = colour_bytes[contrast];
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_TANK, p, 4, 0);
+    return bh_call_bank(code_bank, CALL_TANK, p, 4, 0);
 }
 
 long bs_checksum(unsigned first, unsigned end) {
@@ -132,7 +230,7 @@ long bs_checksum(unsigned first, unsigned end) {
     }
     p[0] = first >> 8;
     p[1] = end >> 8;
-    status = bh_call_bank(BH_BANK_PRIVATE, CALL_CHECKSUM, p, 2, 2);
+    status = bh_call_bank(code_bank, CALL_CHECKSUM, p, 2, 2);
     if (status < 0) {
         return status;
     }
@@ -147,7 +245,7 @@ int bs_start(void) {
     }
     status = bs_open();
     if (status == 0) {
-        status = bh_vsync_start(BH_BANK_PRIVATE, CALL_FIELD);   /* which also stops at exit */
+        status = bh_vsync_start(code_bank, CALL_FIELD);   /* which also stops at exit */
     }
     if (status < 0) {
         return status;
@@ -209,7 +307,7 @@ static int send_targets(const struct bs_target *targets, int count, int flags, i
             entry[4] = bullets ? 0 : target->turret;
             entry[5] = target->fields;
         }
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_TARGETS, p, 1 + n * TARGET_BYTES, 0);
+        status = bh_call_bank(code_bank, CALL_TARGETS, p, 1 + n * TARGET_BYTES, 0);
         if (status < 0) {
             return status;
         }
@@ -253,7 +351,7 @@ int bs_fire(const struct bs_shot *shots, int count) {
             p[7 + j * 8] = shot->dy & 0xff;
             p[8 + j * 8] = (shot->dy >> 8) & 0xff;
         }
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_FIRE, p, 1 + n * 8, 0);
+        status = bh_call_bank(code_bank, CALL_FIRE, p, 1 + n * 8, 0);
         if (status < 0) {
             return status;
         }
@@ -276,7 +374,7 @@ int bs_area(int left, int top, int right, int bottom) {
         p[i * 2] = edge[i] & 0xff;
         p[i * 2 + 1] = (edge[i] >> 8) & 0xff;
     }
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_AREA, p, 8, 0);
+    return bh_call_bank(code_bank, CALL_AREA, p, 8, 0);
 }
 
 int bs_scores(const int *health, int count) {
@@ -292,7 +390,7 @@ int bs_scores(const int *health, int count) {
         }
         p[1 + i] = health[i];
     }
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_SCORES, p, 1 + count, 0);
+    return bh_call_bank(code_bank, CALL_SCORES, p, 1 + count, 0);
 }
 
 static int bcd(int n) {
@@ -309,7 +407,7 @@ int bs_clock(int seconds) {
         p[0] = bcd(seconds / 60);
         p[1] = bcd(seconds % 60);
     }
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_CLOCK, p, 2, 0);
+    return bh_call_bank(code_bank, CALL_CLOCK, p, 2, 0);
 }
 
 /* The arena's picture: operations (see beebsprites.h), in pieces, packed into calls of the host's picture, each at most
@@ -324,7 +422,7 @@ static int picture_flush(void) {
     int status = 0;
     if (picture_length > 0) {
         picture_block[picture_length++] = 0;
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_PICTURE, picture_block, picture_length, 0);
+        status = bh_call_bank(code_bank, CALL_PICTURE, picture_block, picture_length, 0);
     }
     picture_length = 0;
     return status;
@@ -423,7 +521,7 @@ int bs_sound(int sound) {
         return BS_ERANGE;
     }
     block[0] = sound;
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_SOUND, block, 1, 0);
+    return bh_call_bank(code_bank, CALL_SOUND, block, 1, 0);
 }
 
 int bs_text(int column, int row, int colour, const char *words, int length) {
@@ -440,7 +538,7 @@ int bs_text(int column, int row, int colour, const char *words, int length) {
     for (i = 0; i < length; i++) {
         block[4 + i] = words[i];
     }
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_TEXT, block, 4 + length, 0);
+    return bh_call_bank(code_bank, CALL_TEXT, block, 4 + length, 0);
 }
 
 int bs_vdu(const unsigned char *codes, unsigned length) {
@@ -450,7 +548,7 @@ int bs_vdu(const unsigned char *codes, unsigned length) {
         int status;
         block[0] = n;
         memcpy(block + 1, codes, n);
-        status = bh_call_bank(BH_BANK_PRIVATE, CALL_VDU, block, n + 1, 0);
+        status = bh_call_bank(code_bank, CALL_VDU, block, n + 1, 0);
         if (status) {
             return status;
         }
@@ -470,12 +568,12 @@ int bs_rate(int fields) {
         return BS_ERANGE;
     }
     p[0] = fields;
-    return bh_call_bank(BH_BANK_PRIVATE, CALL_RATE, p, 1, 0);
+    return bh_call_bank(code_bank, CALL_RATE, p, 1, 0);
 }
 
 int bs_status(struct bs_status *status) {
     unsigned char p[15];
-    int result = bh_call_bank(BH_BANK_PRIVATE, CALL_STATUS, p, 0, 15);
+    int result = bh_call_bank(code_bank, CALL_STATUS, p, 0, 15);
     if (result < 0) {
         return result;
     }
@@ -502,6 +600,10 @@ int bs_music_bank(void) {
     int bank;
 
     if (music_bank == -2) {
+        bank = choose_host();       /* the drawing code's bank first, if it needs one */
+        if (bank < 0) {
+            return bank;
+        }
         music_bank = -1;
         banks = bh_ram_banks();
         if (banks < 0) {
@@ -509,7 +611,7 @@ int bs_music_bank(void) {
             return (int)banks;
         }
         for (bank = 15; bank >= 0; bank--) {
-            if ((banks & (1L << bank)) && bh_bank_has_rom(bank) == 0) {
+            if (bank != code_bank && (banks & (1L << bank)) && bh_bank_has_rom(bank) == 0) {
                 music_bank = bank;
                 break;
             }

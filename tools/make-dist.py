@@ -26,6 +26,10 @@ VERSION, which bump-my-version keeps (.bumpversion.toml): 2026.1 gives, with _ f
                               Processor (10 MHz, 4 MB) and a Music 5000, and a hard disc with Panos and the game,
                               that starts Panos in the game's directory. The Panos is Daniel's 1.4f1, with Acorn's
                               faults fixed (github.com/drdpj/panos-modula2-fixed), on Beebium's own Panos disc
+  classwar-2026_1-master.beebium-preset, classwar-2026_1-integra-b.beebium-preset
+                              the same as a Master 128, and as a Model B with the Integra-B board. The Master's
+                              CMOS must say HARD (*CONFIGURE HARD), which a preset can't: then SHIFT+BREAK starts
+                              Panos. The Integra-B's IBOS says NOBOOT, so SHIFT+BREAK starts it there too
 
 How Panos names files on each filing system is in acorn-32016-notes, filing-systems/names.md, and what to watch for
 in making discs and archives in guides/discs-and-archives.md. tools/check-dist.py installs from them in emulation.
@@ -61,6 +65,22 @@ FIXED_PANOS_URL = ("https://github.com/drdpj/panos-modula2-fixed/releases/downlo
                    "panos-1.4f1-disc-1.dsd")
 FIXED_PANOS_SHA256 = "5d553904f0c7118c281cf5f9c3389f106b82932dae5e33e3432e777889478656"
 PRESET_BASE = "model-b-plus-large-32016-copro"      # Beebium's: its hard disc, ROMs and second processor
+# The other machines the game runs on, made from the B+'s preset: (the name's suffix, Beebium's model, the machine's
+# name, what changes in preset.json, and what to do to start it)
+OTHER_MACHINES = (
+    ("master", "master-128", "Master 128",
+     # The MOS's own DFS and ADFS. Its start-up options are in CMOS, so no startup
+     {"sideways_bank": None, "startup": None},
+     "Type *CONFIGURE HARD, then press SHIFT+BREAK to start Panos"),
+    ("integra-b", "model-b-integra-b", "Model B with the Integra-B",
+     # A Model B's 1770 DFS, and ADFS for the hard disc, in the motherboard's sockets; IBOS in 15. IBOS decides
+     # whether BREAK boots
+     {"storage": {"fdc_socket": {"id": "acorn-1770"}},
+      "sideways_bank": {"slots": [{"slot": 1, "type": "rom", "image_uri": "acorn-dfs_2_26.rom"},
+                                  {"slot": 2, "type": "rom", "image_uri": "acorn-adfs_1_30.rom"}]},
+      "startup": None},
+     "Press SHIFT+BREAK to start Panos"),
+)
 THUMBNAIL_SIZE = (680, 540)                          # as Beebium's own presets' pictures
 # The extra arenas, on a disc of their own with their music: the rest come with the game (docs/gallery.md)
 EXTRA_ARENAS = ("checkpoint", "collective", "dmz", "havana", "islands", "metro")
@@ -169,7 +189,8 @@ DFS_PY = "k.-"          # the DFS directory letter for -py, which Panos's own ta
 def preset(preset_filepath, files, game_version, panos_data, cover, disc, work_dirpath):
     """A Beebium preset: PRESET_BASE's machine as a 128K Model B+ with a Music 5000, and its hard disc with the fixed
     Panos and FILES in $.ClassWar, which boots: the BBC's !BOOT starts Panos, and Panos's own startup, $.!Panos,
-    ends in the game's directory. COVER, the splash screen's picture, is its thumbnail."""
+    ends in the game's directory. COVER, the splash screen's picture, is its thumbnail. Then the same on each of
+    OTHER_MACHINES, beside it. The files made."""
     import beebium.server
     from oaknut.adfs import ADFS
 
@@ -223,7 +244,8 @@ def preset(preset_filepath, files, game_version, panos_data, cover, disc, work_d
             "$ set dir adfs::0.$.ClassWar",
             f"$ .echo Class Warfare {game_version}. To play, type: classwar",
         ]))
-        (hard.root / "!BOOT").write_bytes(b"*Panos\r")
+        # The library set first: a Master configured NODIR doesn't
+        (hard.root / "!BOOT").write_bytes(b"*LIB $.Library\r*Panos\r")
         hard.boot_option = 3        # *EXEC !BOOT
 
     document.update({
@@ -248,6 +270,30 @@ def preset(preset_filepath, files, game_version, panos_data, cover, disc, work_d
     server_filepath = beebium.server.executable_filepath()
     subprocess.run([server_filepath, "model-b-plus-128k", "export-preset", unpacked_dirpath, "--output",
                     preset_filepath], check=True, stdout=subprocess.DEVNULL)
+    made = [preset_filepath]
+
+    # The same hard disc, on the other machines the game runs on
+    for suffix, model, machine, changes, starting in OTHER_MACHINES:
+        machine_dirpath = work_dirpath / f"preset-{suffix}"
+        shutil.copytree(unpacked_dirpath, machine_dirpath)
+        other = json.loads(json.dumps(document))
+        for key, value in changes.items():
+            if value is None:
+                other.pop(key, None)
+            else:
+                other[key] = value
+        other.update({
+            "model": model,
+            "name": f"Class Warfare {game_version} ({machine})",
+            "description": f"Class Warfare on Panos 1.4f1: {machine}, Large 32016 Second Processor (10 MHz, 4 MB), "
+                           f"Music 5000, and a hard disc with the game in adfs::0.$.ClassWar. {starting}.",
+        })
+        (machine_dirpath / "preset.json").write_text(json.dumps(other, indent=2) + "\n")
+        other_filepath = preset_filepath.with_name(f"{preset_filepath.stem}-{suffix}{preset_filepath.suffix}")
+        subprocess.run([server_filepath, model, "export-preset", machine_dirpath, "--output", other_filepath],
+                       check=True, stdout=subprocess.DEVNULL)
+        made.append(other_filepath)
+    return made
 
 
 def main():
@@ -522,10 +568,9 @@ def main():
                                                   directories=("source",)), None)]
     tree(out_dirpath / f"{stem}-source.adl", files, True)
     tree(out_dirpath / f"{stem}.zip", game + music + extras + source + common, False)
-    preset(out_dirpath / f"{stem}.beebium-preset", game + music + extras + source + common, game_version,
-           fixed_panos_data(GAME_DIRPATH / "build" / "downloads"), Image.open(GAME_DIRPATH / "art" / "splash.png"),
-           disc, work_dirpath)
-    made.append(out_dirpath / f"{stem}.beebium-preset")
+    made += preset(out_dirpath / f"{stem}.beebium-preset", game + music + extras + source + common, game_version,
+                   fixed_panos_data(GAME_DIRPATH / "build" / "downloads"),
+                   Image.open(GAME_DIRPATH / "art" / "splash.png"), disc, work_dirpath)
 
     for filepath in made:
         print(f"{filepath.stat().st_size:8d}  {filepath.relative_to(GAME_DIRPATH)}")

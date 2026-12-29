@@ -39,6 +39,8 @@
 #include "py/runtime.h"
 #include "py/objstr.h"
 
+#include <string.h>
+
 #if defined(__panos__) && MICROPY_PY_SPRITES
 
 #include "beebsprites.h"
@@ -54,8 +56,14 @@ static void check(int status) {
     if (status == BS_ENOBANK) {
         mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("no sideways RAM bank free"));
     }
-    if (status == BS_ENOPRIVATE) {
-        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("no private RAM: not a B+"));
+    if (status == BS_ENOSHADOW) {
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("needs a B+, a Master 128, or a B with the Integra-B"));
+    }
+    if (status == BS_ENOROOM) {
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("no sideways RAM bank free for the tanks"));
+    }
+    if (status == BS_ENOFONT) {
+        mp_raise_msg(&mp_type_OSError, MP_ERROR_TEXT("the Master's font not found"));
     }
     if (status < 0) {
         mp_raise_OSError(-status);
@@ -68,6 +76,17 @@ static mp_obj_t sprites_open(void) {
     return mp_const_none;
 }
 static MP_DEFINE_CONST_FUN_OBJ_0(sprites_open_obj, sprites_open);
+
+/* The host: "B+", "Master 128" or "Integra-B" */
+static mp_obj_t sprites_model(void) {
+    static const char *const names[] = { "B+", "Master 128", "Integra-B" };
+    int model;
+    check(bh_open());
+    model = bs_model();
+    check(model);
+    return mp_obj_new_str(names[model], strlen(names[model]));
+}
+static MP_DEFINE_CONST_FUN_OBJ_0(sprites_model_obj, sprites_model);
 
 static mp_obj_t sprites_screen(void) {
     check(bs_screen());
@@ -283,6 +302,7 @@ static const mp_rom_map_elem_t sprites_module_globals_table[] = {
     { MP_ROM_QSTR(MP_QSTR___name__), MP_ROM_QSTR(MP_QSTR_sprites) },
     { MP_ROM_QSTR(MP_QSTR_open), MP_ROM_PTR(&sprites_open_obj) },
     { MP_ROM_QSTR(MP_QSTR_screen), MP_ROM_PTR(&sprites_screen_obj) },
+    { MP_ROM_QSTR(MP_QSTR_model), MP_ROM_PTR(&sprites_model_obj) },
     { MP_ROM_QSTR(MP_QSTR_forget), MP_ROM_PTR(&sprites_forget_obj) },
     { MP_ROM_QSTR(MP_QSTR_tank), MP_ROM_PTR(&sprites_tank_obj) },
     { MP_ROM_QSTR(MP_QSTR_start), MP_ROM_PTR(&sprites_start_obj) },

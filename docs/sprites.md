@@ -1,12 +1,13 @@
 # Sprites
 
-The game's tanks are drawn by the BBC Micro itself, a B+, so that the 32016 only says, a few times a second, where
-each should be next and which way its hull and turret should face. Four parts:
+The game's tanks are drawn by the BBC Micro itself, a B+, a Master 128 or a Model B with the Integra-B, so that the
+32016 only says, a few times a second, where each should be next and which way its hull and turret should face.
+Four parts:
 
 | | Runs on | |
 |---|---|---|
 | `tools/tank-shapes.py` | the build machine | the tanks' designs, as polygons and circles, painted at 17 angles a quarter turn for the hull and the turret apart, and the tables that spread them into MODE 1's bytes: written as `src/tank_shapes.c` |
-| `host/sprites.asm` | the B+'s 6502, in its private RAM at &8000-&AFFF | draws up to six tanks of 16 by 16 pixels, and bullets of 2 by 2, on the shadow MODE 1 screen, with the screen saved under each; at each vertical sync, through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host)'s `bh_vsync_start`, moves each towards the place it was last given, turning hull and turret the short way round, so that the display runs at 25 frames a second however seldom the 32016 sends |
+| `host/sprites.asm` | the host's 6502: on the B+ in its private RAM at &8000-&AFFF, on the Master and the Integra-B in a sideways RAM bank | draws up to six tanks of 16 by 16 pixels, and bullets of 2 by 2, on the shadow MODE 1 screen, with the screen saved under each; at each vertical sync, through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host)'s `bh_vsync_start`, moves each towards the place it was last given, turning hull and turret the short way round, so that the display runs at 25 frames a second however seldom the 32016 sends |
 | `include/beebsprites.h`, `src/beebsprites.c` | the 32016 | the C library: puts the 6502 code and the shapes in the host and sends it tanks, moves and shots, through panos-beeb-host |
 | `cmodules/sprites` | the 32016 | the `sprites` module for MicroPython, on the C library |
 
@@ -24,8 +25,23 @@ the game's Python (`cwscreen.py`, mostly) uses the `sprites` module to set thing
 A design is a hull and a turret, each a few polygons and circles in ink, the turret's ringed in a contrast colour
 (black in the game) so that it stands out from the hull. `tools/tank-shapes.py` paints each at 17 angles, 0 to 16
 64ths of a turn, one bit a pixel; the host gets the other 47 by flipping those across and down. The pictures and
-tables, about 5.6 KB, go in the host's main memory at &3000, free while the shadow screen is shown; code in the
-private RAM below &A000 sees them there, and code at &A000-&AFFF sees the shadow screen in their place.
+tables, about 5.6 KB, go in the host's memory at &3000, free while the shadow screen is shown. How the code
+reaches them, and the screen, which the 6502 also sees at &3000-&7FFF, depends on the machine:
+
+| | The code | The screen | The shapes |
+|---|---|---|---|
+| B+ | in the private RAM | code at &A000-&AFFF sees it | code below &A000 sees them |
+| Master 128 | in a sideways RAM bank | while ACCCON's X bit is set | while it is clear |
+| Integra-B | in a sideways RAM bank | while ROMSEL's MEMSEL bit is set | while it is clear |
+
+On the B+ the hardware decides by the address of the code, so nothing needs switching: everything that touches the
+screen is at &A000. On the others `init`, told the machine, puts in the routines that switch: each call turns the
+screen on for itself, and off while the tanks are rendered from their shapes, and each puts back what it found, so
+that a call the vertical sync interrupts is left as it was. The Integra-B shows main memory as the screen and gives
+programs the shadow memory in its place, the other way round from the others; IBOS's private RAM is its own, so
+the game doesn't use it. The Master's MOS keeps its font in its Terminal ROM, not at &C000, so the C library copies
+it into the code's bank for the scores and the clock. `bs_model` (`sprites.model()`) says which machine it is:
+IBOS's ROM makes it an Integra-B, MOS 3 a Master, and private RAM a B+.
 
 When a tank's angles, or its x modulo 4, change, the host composes its turret over its hull into a 16-line buffer and
 spreads that, through tables, into the tank's tile: a mask and a colour select for each of 5 byte columns of MODE 1.
@@ -33,8 +49,9 @@ That happens before the field's drawing starts, so the part that races the beam 
 under each moved tank and drawing it again from its tile: screen = screen EOR ((screen EOR colour) AND mask), where
 colour = contrast EOR ((contrast EOR ink) AND select). Bytes a tank doesn't touch are skipped.
 
-`tests/tanks_sim.py` runs the host code in a 6502 simulator, with the B+'s two memories, and checks every tank it
-draws against the Python painting, and that hiding them all puts the screen back exactly:
+`tests/tanks_sim.py` runs the host code in a 6502 simulator, with the two memories as each machine reaches them,
+and checks on each every tank it draws against the Python painting, that hiding them all puts the screen back
+exactly, and that every call leaves the screen switched as it found it:
 
     uv run --with py65 python tests/tanks_sim.py
 
@@ -56,12 +73,13 @@ and the test, `tests/glide.c`, runs in emulation with its runner:
 
 ## The sprites module
 
-It works only on a B+, in the shadow MODE 1 (`beeb.mode(129)`), and is built into MicroPython only for Panos. Angles
-are 64ths of a turn, anticlockwise from east (0) through north (16).
+It works on a B+, a Master 128 or a Model B with the Integra-B, in the shadow MODE 1 (`beeb.mode(129)`), and is built
+into MicroPython only for Panos. Angles are 64ths of a turn, anticlockwise from east (0) through north (16).
 
 | Function | Does |
 |---|---|
 | `sprites.open()` | puts the drawing code and the shapes in the host |
+| `sprites.model()` | the host: `"B+"`, `"Master 128"` or `"Integra-B"` |
 | `sprites.tank(n, design, ink, contrast)` | tank `n`, 0 to 5: its design, 0 or 1, and its colours, 0 to 3 |
 | `sprites.start()`, `sprites.stop()` | the host moving and drawing them at each vertical sync, and not |
 | `sprites.rate(fields)` | a frame every 1, 2 (the default) or 3 fields |

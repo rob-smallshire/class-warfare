@@ -37,8 +37,9 @@ any picture, at any size, drawn square as the screen shows it, into the arena's 
 wall cells and marks the starts. A 256 by 256 picture is about 9 KB, coded by runs; it takes the game a few seconds to put on the screen, at 6 MHz.
 
 An arena may have music too, NAME.mus beside it, for a Music 5000. It plays through the round if the host has a
-sideways RAM bank free (a B+ 128K, say); without one, or without the board, the arena is as it was. Every arena has
-its own, each original and played on the board's 16 channels at most, to the arena's theme:
+sideways RAM bank free (a B+ 128K, say, or a Master 128 or an Integra-B, which keep another for the drawing); without
+one, or without the board, the arena is as it was. Every arena has its own, each original and played on the board's
+16 channels at most, to the arena's theme:
 
 | Arena | Its music |
 |---|---|

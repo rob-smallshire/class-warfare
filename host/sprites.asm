@@ -1,4 +1,5 @@
-\ Class Warfare: tanks and bullets, drawn by the host on the B+'s shadow MODE 1 screen (MODE 129).
+\ Class Warfare: tanks and bullets, drawn by the host on the shadow MODE 1 screen (MODE 129) of a B+, a Master 128,
+\ or a Model B with the Integra-B board.
 \
 \ A tank is a hull and a turret, each turned to any of 64 angles a turn, independently, drawn in a 16 by 16 pixel
 \ window. tools/tank-shapes.py makes the shapes, which the 32016 loads at &3000 in the host's main memory, free while
@@ -9,9 +10,11 @@
 \ columns, as two planes: the mask, ones where the tank is opaque, and the select, ones where it shows its ink rather
 \ than its contrast.
 \
-\ The code is in two parts. Most of it runs at &8000 in the private RAM, where it reads the shapes in main memory;
-\ what reads and writes the screen runs at &A000-&AFFF, the only part of the private RAM whose code reaches the shadow
-\ screen while it is shown. All of it is called through the core with the private RAM paged in. The technique of
+\ The code is in two parts. On the B+ it is in the private RAM: most of it runs at &8000, where it reads the shapes in
+\ main memory; what reads and writes the screen runs at &A000-&AFFF, the only part of the private RAM whose code
+\ reaches the shadow screen while it is shown. All of it is called through the core with the private RAM paged in.
+\ On the Master and the Integra-B, where the private RAM is too small or not the game's, the same code is in a
+\ sideways RAM bank, and switches the screen in and out itself: see screen_on, which init sets up for the model. The technique of
 \ drawing is Don't Dither!'s (docs/architecture.md section 8 there): the screen under each tank saved before it is
 \ drawn and put back before it moves, and each redraw delayed until the video beam won't reach it meanwhile.
 \
@@ -20,8 +23,9 @@
 \ which the draw keeps, so that tanks that share a byte column don't disturb each other. Tanks mustn't overlap, opaque
 \ pixel on opaque pixel: each is redrawn on its own.
 \
-\ Calls, through the core's OSWORD &E3 with ROMSEL &80, parameters from +5:
-\   &8000 init: set up the User VIA's timer 2, and forget all tanks, as if none were drawn
+\ Calls, through the core's OSWORD &E3 with the code's bank paged in (ROMSEL &80 on the B+), parameters from +5:
+\   &8000 init: +5 the model, +6 the font's page (see init); set up the User VIA's timer 2, and forget all tanks, as
+\         if none were drawn
 \   &8003 tank: +5 the tank, 0 to 5, +6 its design, 0 or 1, +7 its ink byte and +8 its contrast byte (&00, &0F, &F0
 \         or &FF for colours 0 to 3)
 \   &8006 forget: as if no tank or bullet were drawn (after the screen is cleared)
@@ -107,6 +111,8 @@ SYSTEM_VIA_ORB = &FE40          \ the addressable latch, IC32: bit 0 the sound c
 SYSTEM_VIA_DDRA = &FE43
 SYSTEM_VIA_ORA_NH = &FE4F       \ the slow bus, to the sound chip
 MOS_A_COPY = &FC            \ where the MOS's interrupt handler keeps the interrupted A
+ROMSEL = &FE30
+ROMSEL_COPY = &F4           \ the MOS's copy of ROMSEL
 
 \ Beam timing, as in Don't Dither!. MODE 1 has 312 lines a field, the visible 256 from line 0, and vertical sync at
 \ line 272. Timer 2 of the User VIA, restarted at &FFFF just after vertical sync, falls by 256 in each 4 lines (64
@@ -182,26 +188,50 @@ ORG &8000
 
 .entry
     JMP init                \ +0
-    JMP tank                \ +3
-    JMP forget              \ +6
-    JMP checksum            \ +9
-    JMP targets             \ +12
-    JMP field               \ +15
-    JMP status              \ +18
-    JMP set_rate            \ +21
-    JMP fire                \ +24
-    JMP area                \ +27
-    JMP scores              \ +30
-    JMP clock               \ +33
-    JMP put_picture         \ +36
-    JMP sound               \ +39
-    JMP text                \ +42
+    JMP call_tank           \ +3
+    JMP call_forget         \ +6
+    JMP call_checksum       \ +9
+    JMP call_targets        \ +12
+    JMP call_field          \ +15
+    JMP call_status         \ +18
+    JMP call_set_rate       \ +21
+    JMP call_fire           \ +24
+    JMP call_area           \ +27
+    JMP call_scores         \ +30
+    JMP call_clock          \ +33
+    JMP call_put_picture    \ +36
+    JMP call_sound          \ +39
+    JMP call_text           \ +42
     EQUW line_lo, line_hi   \ +45
     EQUB SPRITES            \ +49
     JMP vdu                 \ +50
 
-\ init: the timer, the tanks' colours, and forget.
+\ init: the model, the timer, the tanks' colours, and forget. +5 the model, 0 to 2 (above), and +6 the page of the
+\ font the scores and clock are drawn in: &C0 for the MOS's at &C000, or the page of a copy in the code's own RAM
+\ (the Master's MOS keeps its font in another bank).
 .init
+    LDY #5
+    LDA (block), Y
+    STA model
+    ASL A                   \ times 3: its routines
+    ADC model
+    TAX
+    LDA screen_routines_lo, X
+    STA screen_on + 1
+    LDA screen_routines_hi, X
+    STA screen_on + 2
+    LDA screen_routines_lo + 1, X
+    STA screen_off + 1
+    LDA screen_routines_hi + 1, X
+    STA screen_off + 2
+    LDA screen_routines_lo + 2, X
+    STA screen_restore + 1
+    LDA screen_routines_hi + 2, X
+    STA screen_restore + 2
+    INY
+    LDA (block), Y
+    STA hud_font_page + 1
+
     JSR sound_init
     LDA #0
     STA hud_on
@@ -923,7 +953,7 @@ ORG &8000
     JSR bullets_frame
     JSR step_and_collect
     JSR sort
-    JSR render_all
+    JSR render_shapes
     JSR draw_list
     SEI
     LDA #&FF                \ how long it took
@@ -2029,6 +2059,8 @@ DEX_OPCODE = &CA
 .code_end
 ASSERT code_end <= TILES
 
+.model              SKIP 1          \ the host's model: see screen_on
+
 \ Each tank's state
 .drawn              SKIP SPRITES
 .sprite_y           SKIP SPRITES    \ as drawn: the window's top line
@@ -2910,7 +2942,7 @@ hud_x = &84
 .hud_char
     SEC
     SBC #32
-    STA hud_glyph           \ &C000 + 8 * (A - 32): the MOS's font
+    STA hud_glyph           \ &C000 + 8 * (A - 32): the MOS's font, or its copy (init)
     LDA #0
     ASL hud_glyph
     ROL A
@@ -2918,7 +2950,8 @@ hud_x = &84
     ROL A
     ASL hud_glyph
     ROL A
-    ORA #&C0
+.hud_font_page
+    ORA #&C0                \ PATCHED by init: the font's page
     STA hud_glyph + 1
     TYA
     ASL A
@@ -3722,6 +3755,113 @@ WIND_PERIOD = 88                        \ its upper note's period to begin with:
     STA SYSTEM_VIA_ORB
     PLP
     RTS
+
+\ Each call but init and vdu has the screen at &3000-&7FFF meanwhile, and then whatever was there before: see
+\ screen_on. (vdu goes through the MOS's VDU drivers, which find the screen themselves.)
+MACRO SCREEN_CALL routine
+    JSR screen_on
+    PHA
+    JSR routine
+    PLA
+    JMP screen_restore
+ENDMACRO
+
+.call_tank          SCREEN_CALL tank
+.call_forget        SCREEN_CALL forget
+.call_checksum      SCREEN_CALL checksum
+.call_targets       SCREEN_CALL targets
+.call_field         SCREEN_CALL field
+.call_status        SCREEN_CALL status
+.call_set_rate      SCREEN_CALL set_rate
+.call_fire          SCREEN_CALL fire
+.call_area          SCREEN_CALL area
+.call_scores        SCREEN_CALL scores
+.call_clock         SCREEN_CALL clock
+.call_put_picture   SCREEN_CALL put_picture
+.call_sound         SCREEN_CALL sound
+.call_text          SCREEN_CALL text
+
+\ The host's models. Each has the shadow screen, and its own way of letting the CPU reach it, at &3000-&7FFF:
+\   0  the B+: code at &A000-&AFFF in the private RAM reaches it, and other code reaches main memory. All the code
+\      is in the private RAM, and all that touches the screen is at &A000: nothing needs switching.
+\   1  the Master 128: ACCCON's X, bit 2, gives every access to &3000-&7FFF the shadow screen (LYNNE).
+\   2  the Model B with the Integra-B: with the shadow screen shown (SHEN) the CPU reaches the shadow memory at
+\      &3000-&7FFF, unless ROMSEL's MEMSEL, bit 7, gives it main memory, where the screen then is. The MOS's copy
+\      of ROMSEL, at &F4, is set first, as the core does, so that an interrupt which pages a ROM puts it back.
+\ On the Master and the Integra-B, the code is in a sideways RAM bank, and the screen is switched in for each call
+\ (SCREEN_CALL) and out while the tanks are rendered, from their shapes in main memory (render_shapes). Each
+\ switch gives back in A what was there before, which screen_restore puts back, so that a call the vertical sync
+\ interrupts is left as it was.
+ACCCON = &FE34
+ACCCON_X = 4
+MEMSEL = &80
+
+.screen_on      JMP screen_on_bplus         \ PATCHED by init for the model: on, giving the old state in A
+.screen_off     JMP screen_on_bplus         \ PATCHED: off, giving the old state in A
+.screen_restore JMP screen_restore_bplus    \ PATCHED: as it was, from A
+
+.screen_on_bplus
+    LDA #0
+.screen_restore_bplus
+    RTS
+
+.screen_on_master
+    LDA ACCCON
+    PHA
+    ORA #ACCCON_X
+    STA ACCCON
+    PLA
+    RTS
+.screen_off_master
+    LDA ACCCON
+    PHA
+    AND #&FF EOR ACCCON_X
+    STA ACCCON
+    PLA
+    RTS
+.screen_restore_master
+    AND #ACCCON_X
+    BNE screen_on_master
+    BEQ screen_off_master
+
+.screen_on_integra
+    LDA ROMSEL_COPY
+    PHA
+    ORA #MEMSEL
+    STA ROMSEL_COPY
+    STA ROMSEL
+    PLA
+    RTS
+.screen_off_integra
+    LDA ROMSEL_COPY
+    PHA
+    AND #&FF EOR MEMSEL
+    STA ROMSEL_COPY
+    STA ROMSEL
+    PLA
+    RTS
+.screen_restore_integra
+    AND #MEMSEL
+    BNE screen_on_integra
+    BEQ screen_off_integra
+
+\ For each model, screen_on's, screen_off's and screen_restore's routines, low bytes then high
+.screen_routines_lo
+    EQUB LO(screen_on_bplus), LO(screen_on_bplus), LO(screen_restore_bplus)
+    EQUB LO(screen_on_master), LO(screen_off_master), LO(screen_restore_master)
+    EQUB LO(screen_on_integra), LO(screen_off_integra), LO(screen_restore_integra)
+.screen_routines_hi
+    EQUB HI(screen_on_bplus), HI(screen_on_bplus), HI(screen_restore_bplus)
+    EQUB HI(screen_on_master), HI(screen_off_master), HI(screen_restore_master)
+    EQUB HI(screen_on_integra), HI(screen_off_integra), HI(screen_restore_integra)
+
+\ render_shapes: render_all, with the shapes, not the screen, at &3000-&7FFF meanwhile.
+.render_shapes
+    JSR screen_off
+    PHA
+    JSR render_all
+    PLA
+    JMP screen_restore
 
 .high_end
 ASSERT high_end <= &B000
