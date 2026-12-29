@@ -170,8 +170,16 @@ another, except by keeping track of where each was.
 | `self.turret_turn_rate = n` | the turret's turn on the hull, from -16 to 16; the turret turns with the hull as well, so its turn on the arena is `turn_rate + turret_turn_rate` |
 | `self.fire()` | a bullet, the way the turret faces, if `gun` is 0 |
 
-Orders out of range are brought into range. They stand until changed: a robot that sets `turret_turn_rate = 8` and
-then has no turn for 30 ticks has turned its turret 240 256ths of a turn, nearly all the way round.
+Orders are whole numbers, brought into range as they are given: after `self.speed = 10`, `self.speed` is 3, and a
+fraction is cut towards 0, so `2.9` is 2. A value that can't be a whole number, such as `float("nan")`, raises an
+exception, which stops the robot (see [When a robot goes wrong](#when-a-robot-goes-wrong)). All three start at 0, and
+orders given in `__init__` stand from the first tick.
+
+They stand until changed: a robot that sets `turret_turn_rate = 8` and then has no turn for 30 ticks has turned its
+turret 240 256ths of a turn, nearly all the way round.
+
+`speed`, `turn_rate` and `turret_turn_rate` are properties of `Robot`, so a robot can't use those names for anything
+else: a class attribute `speed = 2`, say, would hide the property, and the robot's orders would be lost.
 
 ## Guns and bullets
 

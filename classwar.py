@@ -204,9 +204,44 @@ class Robot:
 
     name = None
     warning = None
+    # The orders, kept whole and in range by their properties, so that a robot reads back what it will get
+    _speed = 0
+    _turn_rate = 0
+    _turret_turn_rate = 0
 
     def think(self):
         pass
+
+    @property
+    def speed(self):
+        """Pixels a tick, -1 to 3"""
+        return self._speed
+
+    @speed.setter
+    def speed(self, value):
+        # int() first: a float is cut to a whole number, or raises if it can't be one (inf, nan)
+        value = int(value)
+        self._speed = -1 if value < -1 else 3 if value > 3 else value
+
+    @property
+    def turn_rate(self):
+        """The hull's turn, in 256ths of a turn a tick, -8 to 8"""
+        return self._turn_rate
+
+    @turn_rate.setter
+    def turn_rate(self, value):
+        value = int(value)
+        self._turn_rate = -8 if value < -8 else 8 if value > 8 else value
+
+    @property
+    def turret_turn_rate(self):
+        """The turret's turn on the hull, in 256ths of a turn a tick, -16 to 16"""
+        return self._turret_turn_rate
+
+    @turret_turn_rate.setter
+    def turret_turn_rate(self, value):
+        value = int(value)
+        self._turret_turn_rate = -16 if value < -16 else 16 if value > 16 else value
 
     def fire(self):
         """Fire a bullet the way the turret faces, if the gun is ready (self.gun is 0)."""
@@ -389,9 +424,6 @@ class Game:
                 (224 if south else 32) if east else (160 if south else 96)
             cwengine.add(x, y, heading, colours(index)[1])
             robot = cls()
-            robot.speed = 0
-            robot.turn_rate = 0
-            robot.turret_turn_rate = 0
             self.bodies.append(Body(robot, index, (cls.name or cls.__name__)[:9]))
         self.tick = 0
         self.round = []
@@ -424,7 +456,7 @@ class Game:
             body.broken = "%s: %s" % (type(e).__name__, e)
             cwengine.orders(body.index, 0, 0, 0)
             return
-        cwengine.orders(body.index, robot.speed, robot.turn_rate, robot.turret_turn_rate)
+        cwengine.orders(body.index, robot._speed, robot._turn_rate, robot._turret_turn_rate)
         if robot._fire:
             cwengine.fire(body.index)
 
