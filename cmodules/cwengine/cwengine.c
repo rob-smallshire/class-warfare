@@ -63,6 +63,13 @@
 
 #if MICROPY_PY_SPRITES
 #include "beebsprites.h"
+
+// A sprites call that failed, raised as OSError with its status
+static void check(int status) {
+    if (status < 0) {
+        mp_raise_OSError(-status);
+    }
+}
 #endif
 
 #define COLS 32
@@ -1089,12 +1096,6 @@ static mp_obj_t cw_alive(void) {
 static MP_DEFINE_CONST_FUN_OBJ_0(cw_alive_obj, cw_alive);
 
 #if MICROPY_PY_SPRITES
-static void check(int status) {
-    if (status < 0) {
-        mp_raise_OSError(-status);
-    }
-}
-
 // Sparks: 8 ways round, turned by a little for each hit, out this many pixels in this many fields. A tank destroyed
 // throws more, further: the crosshairs' dots too, while the Ministry has no operation to show with them, in every
 // colour

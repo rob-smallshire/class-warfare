@@ -19,7 +19,7 @@ permissions:
   contents: read
 
 env:
-  PCC_VERSION: "0.9.1"
+  PCC_VERSION: "0.12.1"
   BEEBASM_VERSION: "1.10"
   PANOS_MICROPYTHON_DIRPATH: ${{ github.workspace }}/panos-micropython
 
