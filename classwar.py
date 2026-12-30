@@ -256,12 +256,20 @@ def main(argv):
     loaded = {}
     working = [a for a in arenas if isinstance(a, Arena)]
 
-    def classes_of(files, most=MAX_ROBOTS):
+    def classes_of(files, most=MAX_ROBOTS, screen=None):
+        """The robots FILES define, each file read once; on SCREEN, if given, which is being read, one by one, as
+        MicroPython compiles each, which takes a while"""
+        unread = [filename for filename in files if filename not in loaded]
+        for number, filename in enumerate(unread, 1):
+            index = filenames.index(filename) if filename in filenames else None
+            if screen:
+                screen.reading(number, len(unread), robot_name(filename), index)
+            loaded[filename] = load(filename)
+            collect_garbage()
+            if screen:
+                screen.reading(number, len(unread), robot_name(filename), index, done=True)
         classes = []
         for filename in files:
-            if filename not in loaded:
-                loaded[filename] = load(filename)
-                collect_garbage()
             classes += loaded[filename]
         if most and len(classes) > most:
             raise ValueError("at most %d robots" % most)
@@ -336,9 +344,7 @@ def main(argv):
                     message = None
                 if kind is not None:
                     try:
-                        if any(filename not in loaded for filename in files):
-                            screen.text(1, 1, WALL_COLOUR, "Reading the robots...", 23)
-                        classes = classes_of(files, None)
+                        classes = classes_of(files, None, screen)
                     except Exception as e:
                         message = "%s: %s" % (type(e).__name__, e)
                         continue
@@ -349,10 +355,8 @@ def main(argv):
                     compete(competition_maker(kind, classes, size, rounds), used, seed, ticks, timing,
                             round_seconds, ministry, screen, again)
                     continue
-                if any(filename not in loaded for filename in files):
-                    screen.text(1, 1, WALL_COLOUR, "Reading the robots...", 23)   # MicroPython compiles each
                 try:
-                    classes = classes_of(files)
+                    classes = classes_of(files, screen=screen)
                 except Exception as e:
                     if not choosing:
                         raise
@@ -412,6 +416,8 @@ def main(argv):
         print("%s wins" % best.name)
     elif len(ranked) > 1:
         print("a draw")
+    if game.survival > game.least_survival:
+        print("surviving scored %d" % game.survival)
     if game.operations:
         print("the Ministry of Engagement bombed %d zone%s" % (game.operations, "" if game.operations == 1 else "s"))
 

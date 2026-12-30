@@ -182,6 +182,9 @@ Points:
 - 25 for surviving;
 - 50 more for being the last one left.
 
+Surviving always beats being destroyed: when those aren't enough to put every survivor above every robot destroyed,
+surviving scores just enough more that round, and the results say so.
+
 Watch out for the Ministry of Engagement. A robot that keeps to one place, landing no hits, hears the alarm, and then
 the Ministry's crosshairs fire on it. ESCAPE stops a round. The results stay up until a key, which goes back to
 choosing.

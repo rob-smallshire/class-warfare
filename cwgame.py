@@ -103,6 +103,7 @@ class Game:
             body.chance = chance
             self.bodies.append(body)
         self.tick = 0
+        self.survival = self.least_survival = POINTS_ALIVE
         self.round = []
         # On Panos, where the clock is real, turns are shared by time: the next is the robot that has spent least
         # thinking, so that one that thinks twice as long thinks half as often. Ties, as everywhere without the clock,
@@ -239,9 +240,25 @@ class Game:
         alive = sum(1 for body in self.bodies if body.alive)
         for body in self.bodies:
             body.points = body.hits * POINTS_HIT + body.kills * POINTS_KILL
+        # Surviving, and being the last left, score at least POINTS_ALIVE and POINTS_LAST, and more if it takes more
+        # to put every survivor above every robot destroyed
+        self.least_survival = POINTS_ALIVE + (POINTS_LAST if alive == 1 and len(self.bodies) > 1 else 0)
+        self.survival = survival_bonus(self.bodies, self.least_survival)
+        for body in self.bodies:
             if body.alive:
-                body.points += POINTS_ALIVE + (POINTS_LAST if alive == 1 and len(self.bodies) > 1 else 0)
+                body.points += self.survival
         return sorted(self.bodies, key=lambda body: (body.points, body.alive, body.health), reverse=True)
+
+
+def survival_bonus(bodies, least):
+    """The points each survivor of a round gets for surviving, given BODIES' points for hits and kills: LEAST, or
+    more when it takes more to put the lowest survivor one point above the best robot destroyed, so that a robot
+    destroyed never finishes above one that survived"""
+    survivors = [body.points for body in bodies if body.alive]
+    destroyed = [body.points for body in bodies if not body.alive]
+    if not survivors or not destroyed:
+        return least
+    return max(least, max(destroyed) - min(survivors) + 1)
 
 
 def winner(ranked):

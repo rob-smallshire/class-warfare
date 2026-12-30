@@ -234,6 +234,22 @@ class Screen:
             self.text(at, row, TEXT_COLOUR, words[:width])
             self.places[key] = (at, row, width)
 
+    def reading(self, number, count, name, index=None, done=False):
+        """The robots being read, NUMBER of COUNT, NAME: said at the top and under the frames, and, if INDEX, its line on
+        the choosing screen lit while it is read, then put back once DONE"""
+        line = getattr(self, "choice_line", None)
+        if done:
+            if line and index is not None:
+                line(index, False)
+            return
+        words = "Reading robot %d of %d" % (number, count)
+        self.text(1, 1, WALL_COLOUR, words + "." * max(0, min(3, 23 - len(words))), 23)    # fewer dots if need be
+        self.message(name)
+        if line and index is not None:
+            if number == 1:
+                line(self.choice_state["cursor"], False)    # the cursor's light out, while the robots are lit in turn
+            line(index, True)
+
     def message(self, words, colour=TEXT_COLOUR):
         """WORDS centred on row 23, between the main frame and the keys"""
         words = words[:32]
@@ -375,7 +391,8 @@ class Screen:
             words = words[:32]
             self.text(0, 23, TEXT_COLOUR, " " * ((32 - len(words)) // 2) + words, 32)
 
-        def line(i):
+        def line(i, lit=None):
+            """Robot I's line, if it is in view: lit if LIT, or, if LIT is None, if the cursor is on it"""
             first = state["first"]
             if not first <= i < first + shown:
                 return
@@ -383,7 +400,7 @@ class Screen:
             order = chosen.index(i) if taken else None
             ink = colours(order)[1] if taken else WALL_COLOUR
             mark = (str(order + 1) if order < 9 else "+") if taken else " "
-            if i == state["cursor"]:
+            if lit or lit is None and i == state["cursor"]:
                 self.vdu(17, 128 + ink)
                 ink = 0
             self.text(1, top_row + i - first, ink, mark + " " + names[i][:9], 11)
@@ -398,6 +415,8 @@ class Screen:
                     self.text(1, top_row + row, 0, "", 11)
             taken_line()
 
+        self.choice_line = line             # for reading(), as the robots chosen are read
+        self.choice_state = state
         lines()
         show_arena()
         say(message or "")
@@ -543,6 +562,8 @@ class Screen:
                 self.text(2, row + 1, colours(best.index)[1], "%s wins" % best.name)
             elif len(ranked) > 1:
                 self.text(2, row + 1, TEXT_COLOUR, "A draw")
+            if game.survival > game.least_survival:
+                self.text(2, row + 2, TEXT_COLOUR, "Surviving scored %d" % game.survival)
             raids = game.operations
             if raids:
                 self.text(2, row + 3, WALL_COLOUR, "The Ministry of Engagement")

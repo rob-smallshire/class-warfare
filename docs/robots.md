@@ -303,6 +303,12 @@ else: a class attribute `speed = 2`, say, would hide the property, and the robot
 A round's points: 10 for each hit landed, 50 for each robot destroyed by the robot's shells, 25 for surviving and 50
 more for being the last one left. The most points win the round.
 
+Surviving always beats being destroyed. If those 25 (or 75, for the last one left) wouldn't put the lowest-scoring
+survivor above every robot destroyed, surviving scores just enough that round to put it one point above the best of
+them, and every survivor gets the same. A robot destroyed after landing 12 hits has 120; the last one left, with 2
+hits, has 20, so surviving scores 101 that round, not 75, and it finishes on 121. The results say when surviving
+scored more than usual.
+
 ## The Ministry of Engagement
 
 The Ministry deals with robots that hide.

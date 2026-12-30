@@ -24,7 +24,8 @@ SECONDS = 180                   # and the longest shown, which the clock counts 
 MAX_ROBOTS = 6                  # three colours, two designs
 
 # The score: each hit landed, each robot destroyed (by its shells: the Ministry's bombs score for no one), and
-# surviving, and being the last left. The highest wins.
+# surviving, and being the last left. The highest wins. Surviving and being last score more when a survivor needs it
+# to finish above every robot destroyed (Game.result).
 POINTS_HIT = 10
 POINTS_KILL = 50
 POINTS_ALIVE = 25
