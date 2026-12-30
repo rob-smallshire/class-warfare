@@ -16,7 +16,7 @@ try:
 except ImportError:
     sprites = None
 
-VERSION = "2026.4"              # bump-my-version keeps it: see .bumpversion.toml
+VERSION = "2026.5"              # bump-my-version keeps it: see .bumpversion.toml
 CELL = 8                        # pixels a side of a wall cell
 COLS = ROWS = 32                # the arena: 256 pixels square, at the screen's left, the scores to its right
 TICKS = 3000                    # the longest battle
