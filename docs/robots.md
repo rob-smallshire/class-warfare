@@ -343,6 +343,9 @@ If `think` raises an exception, the robot stops where it is and thinks no more; 
 the round out where it started. The game goes on, and says why, and at which line, at the end. A robot that never finishes thinking
 stops the game until ESCAPE.
 
+A method that calls itself, or a chain of them that comes round again, without end, is an exception too: `RuntimeError:
+maximum recursion depth exceeded`. So is one that goes only very deep: Python may use 32 KB of the stack.
+
 ## Speed
 
 The 32016 is slow, and on Panos thinking time is turns. Some guidance:
