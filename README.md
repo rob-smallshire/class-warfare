@@ -31,7 +31,8 @@ You need:
 
 On the Master and the Integra-B the game needs a sideways RAM bank free for its drawing; both have four. With a
 Music 5000 and another sideways RAM bank free (a B+ 128K has them), each arena has its own music. Without them the
-game is the same, with its sound effects. So far the game has run only in emulation, never on real hardware.
+game is the same, with its sound effects. The game first ran on real hardware on 1 January 2027: a Master 128 with a
+10 MHz 32016 and 1 MB, from an Econet file server. The other machines have been tried only in emulation.
 
 The [releases](https://github.com/rob-smallshire/class-warfare/releases) have the game on floppies, to install on a
 hard disc, and as a zip for an Econet file server. Each file's name has the version, such as `2026_1`:

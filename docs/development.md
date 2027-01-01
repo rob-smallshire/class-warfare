@@ -10,7 +10,8 @@ writing the sound chip itself: the shots, hits and explosions the game tells it 
 time running out. The sprite code reaches
 the host through [panos-beeb-host](https://github.com/rob-smallshire/panos-beeb-host).
 
-Nothing here has run on real hardware: only in emulation, in [Beebium](https://github.com/rob-smallshire/beebium).
+It is developed and tested in emulation, in [Beebium](https://github.com/rob-smallshire/beebium). Version 2026.5 has
+also run on real hardware: a Master 128 with a 10 MHz 32016 and 1 MB, under Panos 1.4f1, from an Econet file server.
 
 ## What's here
 
