@@ -482,10 +482,12 @@ class Screen:
             sprites.tank(body.index, *colours(body.index))
         sprites.area(CELL, CELL, (COLS - 1) * CELL - 2, (ROWS - 1) * CELL - 2)
         self.music = self.load_music(game.arena)
-        sprites.start()
         # The screen under the tanks is new: the host is to save it afresh, and put back none of what it saved in an
-        # earlier round. The engine then hides that round's tanks this round hasn't, and jumps the rest to their starts
+        # earlier round. It drops that round's tanks and bullets too, so that none is drawn again where it was; this
+        # round's come back with their first targets, jumped to their starts. Before start: a field between the two
+        # would draw the earlier round's where they were, and forget would then leave them on the screen
         sprites.forget()
+        sprites.start()
         if self.music and self.sound:
             sprites.music_play(True)
         cwengine.display(True, seconds)

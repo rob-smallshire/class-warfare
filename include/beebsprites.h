@@ -193,7 +193,8 @@ int bs_music_stop(void);
 /* The host's counts. 0, or a negative code. */
 int bs_status(struct bs_status *status);
 
-/* Forget the tanks and bullets drawn, without drawing anything: as after clearing the screen. 0, or a negative code. */
+/* Forget the tanks and bullets drawn, without drawing anything: as after clearing the screen. Each is dropped, as if it
+ * had never had a target, until it is given its next. 0, or a negative code. */
 int bs_forget(void);
 
 /* The sum of the bytes of the screen from FIRST to just before END, modulo 65536: a way to tell that it is as it

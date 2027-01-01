@@ -29,7 +29,7 @@
 //                                               free, and nothing done
 //   sprites.music_play(on)                      its piece played from the beginning, while started, or stopped
 //   sprites.status() -> (fields, skipped, late, predicted, last_interval, frame_time, longest, deferred, clock)
-//   sprites.forget()                            after clearing the screen: nothing is drawn now
+//   sprites.forget()                            after clearing the screen: nothing is drawn now, or moving
 //   sprites.HIDDEN, sprites.JUMP, sprites.VANISH   flags for a move: take it off, put it there at once, take it
 //                                               off when it gets there
 //

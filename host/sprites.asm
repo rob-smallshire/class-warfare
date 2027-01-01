@@ -28,7 +28,7 @@
 \         if none were drawn
 \   &8003 tank: +5 the tank, 0 to 5, +6 its design, 0 or 1, +7 its ink byte and +8 its contrast byte (&00, &0F, &F0
 \         or &FF for colours 0 to 3)
-\   &8006 forget: as if no tank or bullet were drawn (after the screen is cleared)
+\   &8006 forget: as if no tank or bullet were drawn (after the screen is cleared), and none given a target yet
 \   &8009 checksum: +5 the first page and +6 the page after the last, of the screen; sends back the sum of their
 \         bytes at +5 and +6
 \   &800C targets: +5 the number of entries, 0 to 20, with bit 7 if they begin a new tick of the simulation, and bit
@@ -257,16 +257,6 @@ ORG &8000
     STA hud_health, X
     DEX
     BPL init_loop
-    LDX #OBJECTS - 1
-    LDA #0
-.init_objects
-    STA placed, X
-    STA shown, X
-    STA steps, X
-    STA vanish, X
-    STA fly, X
-    DEX
-    BPL init_objects
     LDX #7                  \ bullets fly anywhere on the screen, until told otherwise
 .init_area
     LDA default_area, X
@@ -285,13 +275,26 @@ ORG &8000
     JSR rate_a
     \ and forget
 
+\ forget: nothing is on the screen now. Every tank and bullet is dropped too, not only marked undrawn: one an earlier
+\ round left shown, or still moving, would otherwise be drawn at the next field where it was, and left there, as
+\ nothing would know to take it off. Each comes back with its next target.
 .forget
     PHP
     SEI
     LDA #0
+    LDX #OBJECTS - 1
+.forget_objects
+    STA placed, X
+    STA shown, X
+    STA steps, X
+    STA vanish, X
+    STA fly, X
+    DEX
+    BPL forget_objects
     LDX #SPRITES - 1
 .forget_loop
     STA drawn, X
+    STA late, X
     DEX
     BPL forget_loop
     LDX #BULLETS - 1

@@ -632,6 +632,26 @@ def test(model):
     fields(4)
     check(bytes(host.memory.shadow) == screen_before, "hidden: the screen as it was")
 
+    # A round cut short, its tanks still moving and its bullets flying; the next round's screen, and forget: no field
+    # draws anything of the last round on it, where it was, to be left there
+    send(True, 1, 0x20)
+    fields(4)
+    for t, s in tanks.items():
+        s[0] += 30
+        s[3] = (s[3] + 20) % 64
+    send(True, 40)
+    host.call(CALL_FIRE, [4] + [b for k in range(4) for b in (k, 40 + 30 * k, 200, 1, 16, 0, 0xF8, 0xFF)])
+    fields(6)
+    new_screen = bytes((i * 13 + (i >> 8)) & 0xFF for i in range(0x5000))
+    host.memory.shadow[:] = new_screen
+    host.call(CALL_FORGET)
+    fields(50)
+    wrong = sum(a != b for a, b in zip(bytes(host.memory.shadow), new_screen))
+    check(wrong == 0, f"a new round's screen, after forget: nothing of the last round drawn on it ({wrong} bytes differ)")
+    left = sum(host.memory.main[objects + k] != 0 or host.memory.main[host.labels["shown"] + k] != 0
+               for k in range(6 + 44))
+    check(left == 0, f"and no tank or bullet left placed or shown ({left})")
+
     main_before = bytes(host.memory.main[0x3000:0x8000])
     count = put_picture(operations)
     wrong = sum(host.memory.shadow[r * 640 + c] != picture[r * 512 + c] for r in range(32) for c in range(512))
