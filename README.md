@@ -26,7 +26,7 @@ class Tracker(Robot):
 You need:
 
 - a BBC Micro with shadow screen memory: a B+, a Master 128, or a Model B with the Integra-B board;
-- a 32016 second processor, running Panos 1.4, and a SCSI hard disc; or
+- a 32016 second processor, running Panos 1.4, and a SCSI hard disc or an Econet file server; or
 - an emulator, such as [Beebium](https://github.com/rob-smallshire/beebium), set up as one of those machines.
 
 On the Master and the Integra-B the game needs a sideways RAM bank free for its drawing; both have four. With a
