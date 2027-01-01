@@ -573,7 +573,8 @@ def main():
                    Image.open(GAME_DIRPATH / "art" / "splash.png"), disc, work_dirpath)
 
     for filepath in made:
-        print(f"{filepath.stat().st_size:8d}  {filepath.relative_to(GAME_DIRPATH)}")
+        shown_filepath = filepath.relative_to(GAME_DIRPATH) if filepath.is_relative_to(GAME_DIRPATH) else filepath
+        print(f"{filepath.stat().st_size:8d}  {shown_filepath}")
     print(f"make-dist: {game_count} game floppies; the music {'on' if adl_music else 'beside'} the game's ADL")
 
 
